@@ -162,6 +162,20 @@ internal fun VueoDetailHero(
             Spacer(Modifier.height(10.dp))
         }
 
+        item.description?.trim()?.takeIf(String::isNotBlank)?.let { synopsis ->
+            Text(
+                text = synopsis,
+                color = TvDesign.White.copy(alpha = .92f),
+                fontSize = 14.sp,
+                lineHeight = 19.sp,
+                fontWeight = FontWeight.Normal,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.fillMaxWidth(VueoHeroContentWidth),
+            )
+            Spacer(Modifier.height(11.dp))
+        }
+
         Row(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -200,20 +214,6 @@ internal fun VueoDetailHero(
         }
 
         Spacer(Modifier.height(8.dp))
-
-        item.description?.trim()?.takeIf(String::isNotBlank)?.let { synopsis ->
-            Text(
-                text = synopsis,
-                color = TvDesign.White.copy(alpha = .92f),
-                fontSize = 14.sp,
-                lineHeight = 19.sp,
-                fontWeight = FontWeight.Normal,
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.fillMaxWidth(VueoHeroContentWidth),
-            )
-            Spacer(Modifier.height(11.dp))
-        }
 
         val status = state.vueoExtras.status?.trim()?.takeIf(String::isNotBlank)
         val releaseMeta = listOfNotNull(releaseDate) + secondaryMeta

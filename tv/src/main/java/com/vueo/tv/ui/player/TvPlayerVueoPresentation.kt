@@ -373,9 +373,9 @@ internal fun VueoPlayerPresentation(
 }
 
 private val ContentWarningLineBrush = Brush.verticalGradient(
-    0f to Color(0xFFFFEB00).copy(alpha = .88f),
-    .30f to Color(0xFFA8F000).copy(alpha = .88f),
-    1f to Color(0xFF92E900).copy(alpha = .88f),
+    0f to Color(0xFFFFEB00),
+    .30f to Color(0xFFA8F000),
+    1f to Color(0xFF92E900),
 )
 
 @Composable
@@ -437,11 +437,7 @@ private fun VueoContentWarningsOverlay(
                 .width(4.dp)
                 .height((totalLineHeight * lineHeightFraction.value).dp)
                 .clip(RoundedCornerShape(50))
-                .background(ContentWarningLineBrush)
-                .background(Brush.horizontalGradient(
-                    listOf(Color.White.copy(alpha = .55f), Color.Transparent, Color.Black.copy(alpha = .22f))
-                ))
-                .border(.5.dp, Color.White.copy(alpha = .55f), RoundedCornerShape(50)),
+                .background(ContentWarningLineBrush),
         )
         Column(
             modifier = Modifier.padding(start = 9.dp),
