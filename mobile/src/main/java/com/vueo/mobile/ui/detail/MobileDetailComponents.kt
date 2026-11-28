@@ -403,15 +403,15 @@ internal fun StableDetailsMetadata(
     vueoMatchPercent: Int?,
     media: MediaItem,
 ) {
-    val certification = ContentWarningRepository.tvCertification(media)
-    val imdbId = ContentWarningRepository.titleImdbId(media)
+    val certification = ContentWarningRepository.detailCertification(media)
+    val imdbId = ContentWarningRepository.detailImdbId(media)
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (facts.isNotEmpty()) {
             Box(Modifier.padding(horizontal = 18.dp)) { DetailsFactsText(facts) }
         }
         key(imdbId) {
             val warnings by produceState(emptyList<String>()) {
-                value = imdbId?.let { ContentWarningRepository.getForTvTitle(it) }.orEmpty()
+                value = imdbId?.let { ContentWarningRepository.getDetailCategories(it) }.orEmpty()
             }
             val advisory = listOfNotNull(certification) + warnings
             if (advisory.isNotEmpty()) {

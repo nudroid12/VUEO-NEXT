@@ -27,16 +27,19 @@ object ContentWarningRepository {
 
     private val unratedCodes = setOf("NR", "UR", "UNRATED", "NOT RATED", "N/A", "UNKNOWN")
 
-    suspend fun getForTvTitle(imdbId: String): List<String> {
-        // MPA rating reasons for The Mountain Between Us (2017).
-        // https://www.the-numbers.com/movie/Mountain-Between-Us-The
-        if (imdbId == MOUNTAIN_BETWEEN_US_IMDB) {
-            return listOf("Sexual content", "Peril", "Injury images", "Strong language")
-        }
-        return get(imdbId).map { warning ->
+    fun detailCertification(media: MediaItem): String? =
+        usableCertification(media.tmdbCertification) ?: usableCertification(media.certification)
+
+    internal fun usableCertification(value: String?): String? =
+        value?.trim()?.takeIf { it.isNotEmpty() && !it.equals("null", ignoreCase = true) && it.uppercase() !in unratedCodes }
+
+    fun detailImdbId(media: MediaItem): String? =
+        extractImdbId(media.id) ?: media.tmdbImdbId
+
+    suspend fun getDetailCategories(imdbId: String): List<String> =
+        get(imdbId).map { warning ->
             if (warning.label == "Nudity") "Sex & Nudity" else warning.label
         }
-    }
 
     suspend fun get(imdbId: String): List<ContentWarning> {
         val normalized = extractImdbId(imdbId) ?: return emptyList()

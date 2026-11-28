@@ -56,6 +56,8 @@ data class MediaItem(
     val recommendationVoteCount: Int? = null,
     /** Explicit TMDB identity supplied by metadata; item.id remains the addon identity. */
     val tmdbId: String? = null,
+    val tmdbCertification: String? = null,
+    val tmdbImdbId: String? = null,
 ) {
     val displayType: String
         get() =

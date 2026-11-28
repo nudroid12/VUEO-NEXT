@@ -25,7 +25,8 @@ object RichDetailsClient {
                 apiKey = apiKey,
             ) ?: return media
 
-        val isSeries = media.type == "series"
+        val isSeries = media.type.equals("series", ignoreCase = true) ||
+            media.type.equals("tv", ignoreCase = true)
         val endpoint = if (isSeries) "tv" else "movie"
         val append = if (isSeries) {
             "credits,content_ratings"
@@ -35,7 +36,7 @@ object RichDetailsClient {
         val url =
             "$TMDB_BASE/$endpoint/${Uri.encode(tmdbId)}" +
                 "?api_key=${Uri.encode(apiKey.trim())}" +
-                "&append_to_response=$append"
+                "&append_to_response=$append,external_ids"
 
         val json = JSONObject(MetadataHttp.get(url))
         val credits = json.optJSONObject("credits")
@@ -108,14 +109,18 @@ object RichDetailsClient {
                 .takeIf { it > 0 }
         }
 
+        val certificationEntries = json
+            .optJSONObject(if (isSeries) "content_ratings" else "release_dates")
+            ?.optJSONArray("results")
+        val tmdbCertification = certificationEntries.firstUsableCertification(isSeries)
+        val tmdbImdbId = ContentWarningRepository.extractImdbId(
+            json.optJSONObject("external_ids")?.optString("imdb_id"),
+        ) ?: ContentWarningRepository.extractImdbId(json.optString("imdb_id"))
+
         val certification = if (isSeries) {
-            json.optJSONObject("content_ratings")
-                ?.optJSONArray("results")
-                .preferredCertification("rating")
+            certificationEntries.preferredCertification("rating")
         } else {
-            json.optJSONObject("release_dates")
-                ?.optJSONArray("results")
-                .preferredMovieCertification()
+            certificationEntries.preferredMovieCertification()
         }
 
         val tmdbRating = json
@@ -135,6 +140,8 @@ object RichDetailsClient {
             tmdbRating = tmdbRating ?: media.tmdbRating,
             runtimeMinutes = media.runtimeMinutes ?: runtime,
             certification = media.certification ?: certification,
+            tmdbCertification = tmdbCertification ?: media.tmdbCertification,
+            tmdbImdbId = tmdbImdbId ?: media.tmdbImdbId,
             directors = media.directors.ifEmpty { tmdbDirectors },
             creators = media.creators.ifEmpty { tmdbCreators },
             writers = media.writers.ifEmpty { tmdbWriters },
@@ -424,6 +431,23 @@ object RichDetailsClient {
         for (index in 0 until length()) {
             val value = optInt(index, 0)
             if (value > 0) return value
+        }
+        return null
+    }
+
+    private fun JSONArray?.firstUsableCertification(isSeries: Boolean): String? {
+        if (this == null) return null
+        for (index in 0 until length()) {
+            val entry = optJSONObject(index) ?: continue
+            if (isSeries) {
+                ContentWarningRepository.usableCertification(entry.optString("rating"))?.let { return it }
+            } else {
+                val releases = entry.optJSONArray("release_dates") ?: continue
+                for (releaseIndex in 0 until releases.length()) {
+                    val rating = releases.optJSONObject(releaseIndex)?.optString("certification")
+                    ContentWarningRepository.usableCertification(rating)?.let { return it }
+                }
+            }
         }
         return null
     }

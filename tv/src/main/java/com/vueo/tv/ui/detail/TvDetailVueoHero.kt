@@ -152,10 +152,10 @@ internal fun VueoDetailHero(
             }
         }
 
-        val certification = ContentWarningRepository.tvCertification(item)
-        val imdbId = ContentWarningRepository.titleImdbId(item)
+        val certification = ContentWarningRepository.detailCertification(item)
+        val imdbId = ContentWarningRepository.detailImdbId(item)
         val contentWarnings by produceState(emptyList<String>(), imdbId) {
-            value = imdbId?.let { ContentWarningRepository.getForTvTitle(it) }.orEmpty()
+            value = imdbId?.let { ContentWarningRepository.getDetailCategories(it) }.orEmpty()
         }
         if (certification != null || contentWarnings.isNotEmpty()) {
             VueoDetailContentWarning(certification, contentWarnings)
