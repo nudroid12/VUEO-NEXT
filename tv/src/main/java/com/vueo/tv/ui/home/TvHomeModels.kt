@@ -90,6 +90,7 @@ internal data class HomeRouteFocusAnchor(
     val restoreReady: Boolean = true,
     val capturedRowIndex: Int = -1,
     val verticalFirstRowKey: String? = null,
+    val afterContinueWatchingRemoval: Boolean = false,
 )
 
 internal object TvHomeFocusMemory {
@@ -166,7 +167,8 @@ internal fun TvHomeRow.savedFocusIndex(fallback: Int = 0): Int {
         .coerceIn(0, entries.lastIndex.coerceAtLeast(0))
     val savedKey = TvHomeFocusMemory.focusedKeyByRow[key] ?: return savedIndex
     if (entries.getOrNull(savedIndex)?.key == savedKey) return savedIndex
-    return entries.indexOfFirst { it.key == savedKey }.takeIf { it >= 0 } ?: savedIndex
+    return entries.indexOfFirst { it.key == savedKey }.takeIf { it >= 0 }
+        ?: if (kind == TvHomeRowKind.CONTINUE_WATCHING) 0 else savedIndex
 }
 
 internal fun catalogCardKey(rowKey: String, media: MediaItem): String =

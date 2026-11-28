@@ -90,6 +90,7 @@ internal fun TvPosterActionDialog(
     onChanged: () -> Unit,
     onDismiss: () -> Unit,
     onDeleteHistory: (() -> Unit)? = null,
+    onBeforeRemoveContinueWatching: () -> Unit = {},
 ) {
     var confirmHistoryDelete by remember(media.id, media.type) { mutableStateOf(false) }
     var watchlisted by remember(media.id, media.type) {
@@ -161,6 +162,7 @@ internal fun TvPosterActionDialog(
                 )
                 if (continueEntry != null) {
                     add("Remove from Continue Watching" to {
+                        onBeforeRemoveContinueWatching()
                         libraryStore.removeFromContinueWatching(continueEntry)
                         onChanged()
                         finish { onDismiss() }

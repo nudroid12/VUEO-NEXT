@@ -177,6 +177,7 @@ fun VueoTvApp(
     var selectedSource by remember { mutableStateOf<StreamSource?>(null) }
     var initialPositionMs by remember { mutableLongStateOf(0L) }
     var playerSessionId by remember { mutableIntStateOf(0) }
+    var manualSourceSessionId by remember { mutableIntStateOf(-1) }
     var updatePromptRelease by remember { mutableStateOf<TvUpdateRelease?>(null) }
     var detailBackStack by remember { mutableStateOf<List<MediaItem>>(emptyList()) }
     var entityReturnDetailState by remember { mutableStateOf<TvEntityReturnDetailState?>(null) }
@@ -1546,6 +1547,7 @@ fun VueoTvApp(
                                 sourceDiscoveryControl?.stopPlugins()
                                 playerReturnRoute = TvRoute.SOURCE
                                 playerSessionId += 1
+                                manualSourceSessionId = playerSessionId
                                 route = TvRoute.PLAYER
                             },
                         )
@@ -1583,6 +1585,7 @@ fun VueoTvApp(
                                 source = source,
                                 initialPositionMs = initialPositionMs,
                                 playerSessionId = playbackSession,
+                                manualSourceSelection = playbackSession == manualSourceSessionId,
                                 onBack = {
                                     cancelEpisodeSwitch()
                                     route = playerReturnRoute

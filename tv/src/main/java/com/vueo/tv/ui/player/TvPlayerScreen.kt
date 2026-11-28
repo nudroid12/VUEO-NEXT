@@ -200,11 +200,19 @@ fun TvPlayerScreen(
     onEpisodeFrameReady: () -> Unit = {},
     onEpisodePlaybackFailed: (String) -> Unit = {},
     onSourceOpenFailed: (() -> Unit)? = null,
+    manualSourceSelection: Boolean = false,
 ) {
     val latestEpisodeSwitching = androidx.compose.runtime.rememberUpdatedState(episodeSwitching)
     val latestEpisodeFrameReady = androidx.compose.runtime.rememberUpdatedState(onEpisodeFrameReady)
     val latestEpisodePlaybackFailed = androidx.compose.runtime.rememberUpdatedState(onEpisodePlaybackFailed)
     val context = LocalContext.current
+    val usageProfile = runtime.profileStore.activeProfileId()
+    val providerUsage = remember(context, usageProfile) {
+        com.vueo.tv.source.TvProviderUsage(context, usageProfile)
+    }
+    var pendingManualSourceUrl by remember(playerSessionId) {
+        mutableStateOf(source.url.takeIf { manualSourceSelection })
+    }
     if (!com.vueo.shared.core.profile.KidsContentPolicy.allows(media.certification, runtime.profileStore.kidsAgeLimit())) {
         androidx.activity.compose.BackHandler(onBack = onBack)
         androidx.compose.foundation.layout.Column(
@@ -816,6 +824,7 @@ fun TvPlayerScreen(
             hasRenderedFirstFrame = false
             isBuffering = false
             playbackError = null
+            pendingManualSourceUrl = null
             activeSource = alternate
             requestControlFocus(progressRequester)
         } else {
@@ -1242,6 +1251,13 @@ fun TvPlayerScreen(
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 playing = isPlaying
+                val selectedUrl = pendingManualSourceUrl
+                if (isPlaying && selectedUrl != null && selectedUrl == activeSource.url &&
+                    player.currentMediaItem?.localConfiguration?.uri?.toString() == selectedUrl
+                ) {
+                    providerUsage.record(activeSource.providerName)
+                    pendingManualSourceUrl = null
+                }
                 if (
                     !exitingPlayer &&
                     !isPlaying &&
@@ -2131,6 +2147,11 @@ fun TvPlayerScreen(
                 com.vueo.shared.core.storage.WatchedEpisodePolicy.contains(savedWatchedEpisodes, media, it)
             }.map { it.season to it.episode }
         }
+        val sourceOrder = remember(activePanel, providerUsage) {
+            com.vueo.tv.source.TvAllSourceOrder<String>(
+                if (activePanel == TvPlayerPanel.SOURCES) providerUsage.snapshot() else emptyMap(),
+            )
+        }
         val panelOptions = when (activePanel) {
             TvPlayerPanel.SUBTITLES, TvPlayerPanel.AUDIO -> emptyList()
             TvPlayerPanel.SOURCES -> playableSources.map { item ->
@@ -2170,6 +2191,11 @@ fun TvPlayerScreen(
             controlsVisible = controlsVisible,
             hiddenSeekProgressVisible = hiddenSeekProgressVisible,
             activePanel = activePanel,
+            allSourceOptions = remember(panelOptions, sourceOrder) {
+                if (activePanel == TvPlayerPanel.SOURCES) {
+                    sourceOrder.rank(panelOptions, { it.key }, { it.providerName })
+                } else emptyList()
+            },
             playing = playing,
             playbackRequested = playbackRequested,
             isBuffering = isBuffering,
@@ -2310,6 +2336,7 @@ fun TvPlayerScreen(
                                 saveProgress()
                                 sourceRecoverySession.allowRetry(target.toSourceCandidateForPlayer())
                                 failedSourceUrls = sourceRecoverySession.failedSourceUrls()
+                                pendingManualSourceUrl = target.url
                                 activeSource = target
                             }
                             closePanel()

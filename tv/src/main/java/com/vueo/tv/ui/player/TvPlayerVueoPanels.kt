@@ -126,6 +126,7 @@ internal fun VueoPlayerCompactOverlay(
 internal fun VueoPlayerSourcesPanel(
     title: String,
     options: List<TvPlayerOption>,
+    allOptions: List<TvPlayerOption>,
     active: Boolean,
     searching: Boolean,
     pluginsStopped: Boolean,
@@ -146,7 +147,8 @@ internal fun VueoPlayerSourcesPanel(
     val tabs = listOf<String?>(null) + providers
     val tabRequesters = remember { mutableMapOf<String?, FocusRequester>() }
     fun tabRequester(provider: String?) = tabRequesters.getOrPut(provider) { FocusRequester() }
-    val filteredOptions = options.filter { selectedProvider == null || it.providerName == selectedProvider }
+    val filteredOptions = if (selectedProvider == null) allOptions
+        else options.filter { it.providerName == selectedProvider }
     LaunchedEffect(providers) {
         if (selectedProvider != null && selectedProvider !in providers) {
             selectedProvider = null
@@ -183,14 +185,6 @@ internal fun VueoPlayerSourcesPanel(
                 horizontalArrangement = Arrangement.SpaceBetween) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("Sources", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.SemiBold)
-                    val status = when {
-                        sourcesStopped -> "Scan stopped"
-                        searching && pluginsStopped -> "Add-ons loading · Plugins stopped"
-                        searching -> "Scanning"
-                        pluginsStopped -> "Scan stopped"
-                        else -> null
-                    }
-                    if (status != null) Text(status, color = Color.White.copy(alpha = .60f), fontSize = 11.sp)
                     if (searching) CircularProgressIndicator(Modifier.size(18.dp), color = TvDesign.Accent, strokeWidth = 2.dp)
                 }
                 VueoPlayerTopAction(
@@ -287,6 +281,14 @@ internal fun VueoPlayerSourcesPanel(
                     onFocused = { initialSourceFocus = false },
                 )
             }
+            val status = when {
+                sourcesStopped -> "Scan stopped"
+                searching && pluginsStopped -> "Add-ons loading · Plugins stopped"
+                searching -> "Scanning"
+                pluginsStopped -> "Scan stopped"
+                else -> null
+            }
+            if (status != null) Text(status, color = Color.White.copy(alpha = .60f), fontSize = 11.sp)
         }
     }
 }

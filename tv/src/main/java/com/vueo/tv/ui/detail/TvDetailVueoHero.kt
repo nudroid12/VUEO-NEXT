@@ -135,9 +135,8 @@ internal fun VueoDetailHero(
             artworkLoading = state.titleArtworkLoading,
         )
 
-        Spacer(Modifier.height(10.dp))
-
         if (item.genres.isNotEmpty()) {
+            Spacer(Modifier.height(5.dp))
             VueoMetaTextRow(item.genres.take(4), fontSize = 13)
             Spacer(Modifier.height(6.dp))
         }
@@ -774,15 +773,24 @@ private fun VueoMetaBadge(text: String) {
 
 @Composable
 private fun VueoDetailContentWarning(certification: String?, warnings: List<String>) {
-    Text(
-        text = (listOfNotNull(certification) + warnings).joinToString(" · "),
-        color = Color.White,
-        fontSize = 12.sp,
-        lineHeight = 16.sp,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
+    Row(
         modifier = Modifier.fillMaxWidth(VueoHeroContentWidth),
-    )
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        certification?.let { VueoMetaBadge(it) }
+        if (warnings.isNotEmpty()) {
+            Text(
+                text = warnings.joinToString(" · "),
+                color = TvDesign.White.copy(alpha = .70f),
+                fontSize = 12.sp,
+                lineHeight = 16.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+        }
+    }
 }
 
 @Composable

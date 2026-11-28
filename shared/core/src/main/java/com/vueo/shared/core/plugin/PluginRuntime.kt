@@ -395,8 +395,22 @@ suspend fun discoverProgressive(
 
             val mutex = Mutex()
 
+            val targetsInScanOrder = if (providerNameFilter != null) targets else {
+                val exactTypes = if (animeContent) setOf("anime", "animemovie", "anime_movie")
+                    else setOf(mediaType.lowercase())
+                val (specialists, general) = targets.partition { (_, provider) ->
+                    provider.supportedTypes.any { it.lowercase() in exactTypes }
+                }
+                val readySpecialists = specialists.filter { it in initiallyReady }
+                val firstGeneral = general.firstOrNull { it in initiallyReady }
+                val first = readySpecialists.take(providerConcurrencyLimit - if (firstGeneral == null) 0 else 1) +
+                    listOfNotNull(firstGeneral)
+                val firstSet = first.toSet()
+                first + (specialists + general).filterNot { it in firstSet }
+            }
+
             val providerJobs =
-                targets.map {
+                targetsInScanOrder.map {
                     (repository, provider) ->
 
                     async {

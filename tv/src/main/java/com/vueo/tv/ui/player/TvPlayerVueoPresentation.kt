@@ -107,6 +107,7 @@ internal fun VueoPlayerPresentation(
     onWarningComplete: () -> Unit,
     playbackError: String?,
     panelOptions: List<TvPlayerOption>,
+    allSourceOptions: List<TvPlayerOption>,
     episodes: List<EpisodeItem>,
     watchedEpisodeKeys: Set<Pair<Int, Int>>,
     episodeProgress: Map<Pair<Int, Int>, TvEpisodeProgress>,
@@ -150,8 +151,12 @@ internal fun VueoPlayerPresentation(
 ) {
     val retainedSourceOptions = remember { mutableStateOf<List<TvPlayerOption>>(emptyList()) }
     val sourcesOpen = activePanel == TvPlayerPanel.SOURCES
-    LaunchedEffect(sourcesOpen, panelOptions) {
-        if (sourcesOpen) retainedSourceOptions.value = panelOptions
+    val retainedAllOptions = remember { mutableStateOf<List<TvPlayerOption>>(emptyList()) }
+    LaunchedEffect(sourcesOpen, panelOptions, allSourceOptions) {
+        if (sourcesOpen) {
+            retainedSourceOptions.value = panelOptions
+            retainedAllOptions.value = allSourceOptions
+        }
     }
     val displayedSourceOptions = if (sourcesOpen) panelOptions else retainedSourceOptions.value
     val progressUpRequester = when {
@@ -316,6 +321,7 @@ internal fun VueoPlayerPresentation(
             exit = tvPlayerWorkspaceFadeOut(),
         ) {
             VueoPlayerSourcesPanel(
+                allOptions = if (sourcesOpen) allSourceOptions else retainedAllOptions.value,
                 panelModifier = Modifier.animateEnterExit(
                     enter = tvPlayerSidePanelEnter(),
                     exit = tvPlayerSidePanelExit(),

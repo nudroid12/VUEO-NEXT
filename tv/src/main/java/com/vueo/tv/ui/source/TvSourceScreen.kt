@@ -131,8 +131,16 @@ fun TvSourceScreen(
         }
     }
 
-    val filteredSources = remember(rankedSources, selectedProvider) {
-        if (selectedProvider == SOURCE_PROVIDER_ALL) rankedSources
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val profileId = runtime.profileStore.activeProfileId()
+    val allOrder = remember(memoryKey, active, profileId) {
+        TvAllSourceOrder<String>(TvProviderUsage(context, profileId).snapshot())
+    }
+    val allSources = remember(rankedSources, allOrder) {
+        allOrder.rank(rankedSources, ::sourceStableKey, ::sourceProviderKey)
+    }
+    val filteredSources = remember(rankedSources, allSources, selectedProvider) {
+        if (selectedProvider == SOURCE_PROVIDER_ALL) allSources
         else rankedSources.filter { sourceProviderKey(it) == selectedProvider }
     }
 
