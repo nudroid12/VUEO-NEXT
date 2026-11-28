@@ -3142,7 +3142,6 @@ internal fun PlayerScreen(
                 if (candidate.isWebPlayable) {
                     if (com.vueo.shared.core.player.WebEmbedActivity.open(context, candidate)) {
                         player.pause()
-                        showSourceDialog = false
                     }
                     return@selectSource
                 }

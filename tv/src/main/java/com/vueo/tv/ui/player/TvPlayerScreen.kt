@@ -2337,8 +2337,8 @@ fun TvPlayerScreen(
                         if (target != null) {
                             if (target.isWebPlayable) {
                                 if (com.vueo.shared.core.player.WebEmbedActivity.open(context, target)) {
+                                    providerUsage.record(target.providerName)
                                     player.pause()
-                                    closePanel()
                                 }
                                 return@VueoPlayerPresentation
                             }

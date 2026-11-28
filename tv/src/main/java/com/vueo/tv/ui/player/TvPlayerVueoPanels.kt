@@ -181,10 +181,31 @@ internal fun VueoPlayerSourcesPanel(
                 .background(TvDesign.SurfaceElevated.copy(alpha = 0.961f))
                 .padding(start = 20.dp, top = 24.dp, end = 28.dp, bottom = 28.dp),
         ) {
+            val status = when {
+                sourcesStopped -> "Scan stopped"
+                searching && pluginsStopped -> "Add-ons loading · Plugins stopped"
+                searching -> "Scanning"
+                pluginsStopped -> "Scan stopped"
+                else -> null
+            }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Sources", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        "Sources",
+                        modifier = Modifier.alignByBaseline(),
+                        color = Color.White,
+                        fontSize = 26.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    if (status != null) {
+                        Text(
+                            status,
+                            modifier = Modifier.alignByBaseline(),
+                            color = Color.White.copy(alpha = .60f),
+                            fontSize = 11.sp,
+                        )
+                    }
                     if (searching) CircularProgressIndicator(Modifier.size(18.dp), color = TvDesign.Accent, strokeWidth = 2.dp)
                 }
                 VueoPlayerTopAction(
@@ -281,14 +302,7 @@ internal fun VueoPlayerSourcesPanel(
                     onFocused = { initialSourceFocus = false },
                 )
             }
-            val status = when {
-                sourcesStopped -> "Scan stopped"
-                searching && pluginsStopped -> "Add-ons loading · Plugins stopped"
-                searching -> "Scanning"
-                pluginsStopped -> "Scan stopped"
-                else -> null
-            }
-            if (status != null) Text(status, color = Color.White.copy(alpha = .60f), fontSize = 11.sp)
+
         }
     }
 }

@@ -2255,7 +2255,7 @@ internal fun MediaDetailsScreen(
                             Modifier.weight(1f),
                         verticalArrangement =
                             Arrangement.spacedBy(
-                                6.dp
+                                5.dp
                             ),
                     ) {
                         Surface(

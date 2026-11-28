@@ -188,7 +188,9 @@ fun TvSourceScreen(
         },
         onPlay = { source ->
             if (active && source.isWebPlayable) {
-                com.vueo.shared.core.player.WebEmbedActivity.open(context, source)
+                if (com.vueo.shared.core.player.WebEmbedActivity.open(context, source)) {
+                    TvProviderUsage(context, profileId).record(source.providerName)
+                }
             } else {
                 bundle?.takeIf { active && source.isDirectPlayable }?.let { onPlay(it, source) }
             }

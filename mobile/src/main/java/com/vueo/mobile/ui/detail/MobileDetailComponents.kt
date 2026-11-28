@@ -415,18 +415,35 @@ internal fun StableDetailsMetadata(
             }
             val advisory = listOfNotNull(certification) + warnings
             if (advisory.isNotEmpty()) {
-                Text(
-                    text = advisory.joinToString(" · "),
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .horizontalScroll(rememberScrollState())
                         .padding(horizontal = 18.dp),
-                    color = Color.White.copy(alpha = .78f),
-                    fontSize = 12.sp,
-                    lineHeight = 17.sp,
-                    maxLines = 1,
-                    softWrap = false,
-                )
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    certification?.let { rating ->
+                        Text(
+                            text = rating,
+                            modifier = Modifier
+                                .border(1.dp, Color.White.copy(alpha = .55f), RoundedCornerShape(5.dp))
+                                .padding(horizontal = 8.dp, vertical = 3.dp),
+                            color = Color.White,
+                            fontSize = 11.sp,
+                            maxLines = 1,
+                        )
+                    }
+                    if (warnings.isNotEmpty()) {
+                        Text(
+                            text = warnings.joinToString(" · "),
+                            color = Color.White.copy(alpha = .66f),
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    }
+                }
             }
         }
         if (ratings.isNotEmpty() || vueoMatchPercent != null) {

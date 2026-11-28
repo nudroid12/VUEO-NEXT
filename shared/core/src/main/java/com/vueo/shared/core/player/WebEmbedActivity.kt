@@ -4,19 +4,21 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
+import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowInsets
+import android.view.WindowInsetsController
+import android.view.WindowManager
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import android.widget.Button
 import android.widget.FrameLayout
-import android.widget.LinearLayout
 import android.widget.TextView
 import com.vueo.shared.core.media.StreamSource
 import com.vueo.shared.core.stremio.StremioUrls
@@ -24,7 +26,7 @@ import com.vueo.shared.core.stremio.StremioUrls
 /** Displays a provider-declared web player without granting it access to native playback. */
 class WebEmbedActivity : Activity() {
     private lateinit var root: FrameLayout
-    private lateinit var content: LinearLayout
+    private lateinit var content: FrameLayout
     private lateinit var webView: WebView
     private var fullScreenView: View? = null
     private var fullScreenCallback: WebChromeClient.CustomViewCallback? = null
@@ -38,19 +40,8 @@ class WebEmbedActivity : Activity() {
         }
 
         root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
-        content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val toolbar = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-        toolbar.addView(Button(this).apply {
-            text = "Close"
-            setOnClickListener { finish() }
-        })
-        toolbar.addView(TextView(this).apply {
-            text = intent.getStringExtra(EXTRA_PROVIDER).orEmpty()
-            setTextColor(Color.WHITE)
-        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        content.addView(toolbar)
-
-        val playerFrame = FrameLayout(this)
+        content = FrameLayout(this)
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         val error = TextView(this).apply {
             text = "Couldn't load this web player. Go back to choose another source."
             setTextColor(Color.WHITE)
@@ -104,13 +95,34 @@ class WebEmbedActivity : Activity() {
                 override fun onHideCustomView() = exitFullScreen()
             }
         }
-        playerFrame.addView(webView, FrameLayout.LayoutParams(-1, -1))
-        playerFrame.addView(error, FrameLayout.LayoutParams(-1, -1))
-        content.addView(playerFrame, LinearLayout.LayoutParams(-1, 0, 1f))
+        content.addView(webView, FrameLayout.LayoutParams(-1, -1))
+        content.addView(error, FrameLayout.LayoutParams(-1, -1))
         root.addView(content, FrameLayout.LayoutParams(-1, -1))
         setContentView(root)
+        hideSystemBars()
         webView.requestFocus()
         webView.loadUrl(url)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun hideSystemBars() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            window.insetsController?.apply {
+                systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                hide(WindowInsets.Type.systemBars())
+            }
+        } else {
+            window.decorView.systemUiVisibility = (
+                View.SYSTEM_UI_FLAG_FULLSCREEN or
+                    View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
+                    View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                )
+        }
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) hideSystemBars()
     }
 
     private fun exitFullScreen() {
@@ -151,13 +163,11 @@ class WebEmbedActivity : Activity() {
 
     companion object {
         private const val EXTRA_URL = "embed_url"
-        private const val EXTRA_PROVIDER = "provider"
 
         fun open(context: Context, source: StreamSource): Boolean {
             if (!source.isWebPlayable) return false
             val intent = Intent(context, WebEmbedActivity::class.java)
                 .putExtra(EXTRA_URL, source.url)
-                .putExtra(EXTRA_PROVIDER, source.providerName)
             return runCatching { context.startActivity(intent) }.isSuccess
         }
     }

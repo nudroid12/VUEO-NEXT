@@ -26,8 +26,8 @@ internal class TvAllSourceOrder<K : Any>(private val usage: Map<String, Long>) {
     fun <T : Any> rank(items: List<T>, key: (T) -> K, provider: (T) -> String?): List<T> {
         val byKey = items.associateBy(key)
         items.asSequence().filter { key(it) !in order }
-            .sortedByDescending { usage[provider(it)?.trim()?.lowercase()] ?: 0L }
             .forEach { order.add(key(it)) }
         return order.mapNotNull(byKey::get)
+            .sortedByDescending { usage[provider(it)?.trim()?.lowercase()] ?: 0L }
     }
 }

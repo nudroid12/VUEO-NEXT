@@ -118,12 +118,6 @@ object RichDetailsClient {
             json.optJSONObject("external_ids")?.optString("imdb_id"),
         ) ?: ContentWarningRepository.extractImdbId(json.optString("imdb_id"))
 
-        val certification = if (isSeries) {
-            certificationEntries.preferredCertification("rating")
-        } else {
-            certificationEntries.preferredMovieCertification()
-        }
-
         val tmdbRating = json
             .optDouble("vote_average", Double.NaN)
             .takeIf { it.isFinite() && it > 0.0 }
@@ -140,7 +134,7 @@ object RichDetailsClient {
                     .distinctBy { it.lowercase() },
             tmdbRating = tmdbRating ?: media.tmdbRating,
             runtimeMinutes = media.runtimeMinutes ?: runtime,
-            certification = media.certification ?: certification,
+            certification = media.certification ?: tmdbCertification,
             tmdbCertification = tmdbCertification ?: media.tmdbCertification,
             tmdbImdbId = tmdbImdbId ?: media.tmdbImdbId,
             directors = media.directors.ifEmpty { tmdbDirectors },
@@ -455,43 +449,6 @@ object RichDetailsClient {
                     ContentWarningRepository.usableCertification(rating)?.let { return it }
                 }
             }
-        }
-        return null
-    }
-
-    private fun JSONArray?.preferredCertification(
-        field: String,
-    ): String? {
-        if (this == null) return null
-        val entries = (0 until length())
-            .mapNotNull { index -> optJSONObject(index) }
-        return entries
-            .firstOrNull { it.optString("iso_3166_1") == "US" }
-            ?.optString(field)
-            ?.trim()
-            ?.takeIf { it.isNotBlank() }
-            ?: entries
-                .asSequence()
-                .map { it.optString(field).trim() }
-                .firstOrNull { it.isNotBlank() }
-    }
-
-    private fun JSONArray?.preferredMovieCertification(): String? {
-        if (this == null) return null
-        val countries = (0 until length())
-            .mapNotNull { index -> optJSONObject(index) }
-        val preferred =
-            countries.firstOrNull { it.optString("iso_3166_1") == "US" }
-                ?: countries.firstOrNull()
-                ?: return null
-        val releases = preferred.optJSONArray("release_dates") ?: return null
-        for (index in 0 until releases.length()) {
-            val certification = releases
-                .optJSONObject(index)
-                ?.optString("certification")
-                ?.trim()
-                .orEmpty()
-            if (certification.isNotBlank()) return certification
         }
         return null
     }
