@@ -83,7 +83,7 @@ fun TvSourceScreen(
     val preferredQuality = runtime.settingsStore.preferredQuality().rankKey
 
     val playable = bundle?.sources.orEmpty()
-        .filter(StreamSource::isDirectPlayable)
+        .filter(StreamSource::isManuallyPlayable)
         .distinctBy { it.url.orEmpty().trim() }
     val rankedSources = remember(playable, preferredQuality, media.originalLanguage) {
         playable.sortedWith(
@@ -187,7 +187,11 @@ fun TvSourceScreen(
             memory.selectedProvider = selectedProvider
         },
         onPlay = { source ->
-            bundle?.takeIf { active && source.isDirectPlayable }?.let { onPlay(it, source) }
+            if (active && source.isWebPlayable) {
+                com.vueo.shared.core.player.WebEmbedActivity.open(context, source)
+            } else {
+                bundle?.takeIf { active && source.isDirectPlayable }?.let { onPlay(it, source) }
+            }
         },
     )
 }

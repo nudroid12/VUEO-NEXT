@@ -1979,6 +1979,7 @@ object SourceCleaner {
                 ?: duplicate.serverName,
             mimeType = primary.mimeType ?: duplicate.mimeType,
             addonHints = primary.addonHints ?: duplicate.addonHints,
+            webEmbed = primary.webEmbed || duplicate.webEmbed,
             sizeBytes = primary.sizeBytes ?: duplicate.sizeBytes,
             headers = mergeHeaders(primary.headers, duplicate.headers),
         )

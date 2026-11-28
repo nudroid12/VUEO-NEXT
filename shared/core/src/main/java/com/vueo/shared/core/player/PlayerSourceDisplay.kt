@@ -44,5 +44,6 @@ object PlayerSourceDisplay {
     }
 
     fun compactDetails(source: StreamSource): String =
-        ProviderSourceDetails.compactLine(source, PlayerSourcePolicy.assess(source))
+        if (source.isWebPlayable) "Web Player"
+        else ProviderSourceDetails.compactLine(source, PlayerSourcePolicy.assess(source))
 }

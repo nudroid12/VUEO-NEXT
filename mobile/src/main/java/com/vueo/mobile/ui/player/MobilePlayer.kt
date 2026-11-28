@@ -900,11 +900,14 @@ internal fun PlayerScreen(
 
     // UI row identity is session-stable. Keep recovery ranking separate from display order.
     val sourceDisplayOrder = remember(mediaKey) { linkedMapOf<String, Int>() }
-    val workspaceSources = remember(mediaKey, playableSources) {
-        playableSources.forEach { candidate ->
+    val selectableSources = remember(playableSources, availableSources) {
+        (playableSources + availableSources.filter { it.isWebPlayable }).distinctBy { it.url }
+    }
+    val workspaceSources = remember(mediaKey, selectableSources) {
+        selectableSources.forEach { candidate ->
             candidate.url?.let { url -> sourceDisplayOrder.getOrPut(url) { sourceDisplayOrder.size } }
         }
-        playableSources.sortedBy { it.url?.let(sourceDisplayOrder::get) ?: Int.MAX_VALUE }
+        selectableSources.sortedBy { it.url?.let(sourceDisplayOrder::get) ?: Int.MAX_VALUE }
     }
 
     val startupAudioMuted = remember(
@@ -3135,7 +3138,14 @@ internal fun PlayerScreen(
             sourcesStopped = sourcesStopped,
             onRefresh = onRefreshSources,
             onStop = onStopSources,
-            onSelect = { candidate ->
+            onSelect = selectSource@{ candidate ->
+                if (candidate.isWebPlayable) {
+                    if (com.vueo.shared.core.player.WebEmbedActivity.open(context, candidate)) {
+                        player.pause()
+                        showSourceDialog = false
+                    }
+                    return@selectSource
+                }
                 sourceRecoverySession.allowRetry(candidate)
                 failedSourceUrls = sourceRecoverySession.failedSourceUrls()
                 val switchPosition = player.currentPosition
@@ -3897,7 +3907,7 @@ internal fun PlayerScreen(
                     PlayerPlaybackErrorCard(
                         error = error,
                         canChooseSource =
-                            playableSources.size > 1,
+                            selectableSources.size > 1,
                         onRetry = {
                             sourceRecoverySession
                                 .allowRetry(source)
@@ -4079,7 +4089,7 @@ internal fun PlayerScreen(
                                 icon = Icons.Default.Dns,
                                 label = "Sources",
                                 enabled =
-                                    playableSources.isNotEmpty(),
+                                    selectableSources.isNotEmpty(),
                                 onClick = {
                                     switchingSourceUrl = null
                                     showSourceDialog = true

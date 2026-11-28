@@ -285,7 +285,7 @@ internal fun SourcePickerScreen(
 ) {
     BackHandler { onBack() }
 
-    val playable = streams.filter { it.isDirectPlayable }
+    val playable = streams.filter { it.isManuallyPlayable }
     val rankedAllSources = remember(
         playable,
         originalLanguage,
@@ -296,7 +296,8 @@ internal fun SourcePickerScreen(
             )
         )
     }
-    val best = rankedAllSources
+    val directSources = rankedAllSources.filter { it.isDirectPlayable }
+    val best = directSources
         .firstOrNull {
             PlayerSourcePolicy.assess(
                 source = it,
@@ -305,7 +306,7 @@ internal fun SourcePickerScreen(
                 assessment.quality.automaticRecoveryEligible &&
                     assessment.audioMatch.recommendationEligible
             }
-        } ?: rankedAllSources.firstOrNull()
+        } ?: directSources.firstOrNull()
 
     val currentProviders = playable
         .asSequence()

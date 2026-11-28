@@ -150,6 +150,7 @@ internal data class TvPlayerOption(
     val enabled: Boolean = true,
     val providerName: String? = null,
     val playbackFailed: Boolean = false,
+    val webEmbed: Boolean = false,
 )
 
 // Persistence launched from this scope survives the Player composable leaving the tree.
@@ -258,12 +259,14 @@ fun TvPlayerScreen(
             else -> 0L
         }
 
-    val playableSources = remember(bundle.sources, source.url) {
+    val selectableSources = remember(bundle.sources, source.url) {
         (listOf(source) + bundle.sources)
-            .filter { it.isDirectPlayable }
+            .filter { it.isManuallyPlayable }
             .distinctBy { SourceSelector.identityKey(it.toSourceCandidateForPlayer()) }
     }
-    val latestPlayableSources = androidx.compose.runtime.rememberUpdatedState(playableSources)
+    val latestPlayableSources = androidx.compose.runtime.rememberUpdatedState(
+        remember(selectableSources) { selectableSources.filter { it.isDirectPlayable } }
+    )
     val latestBundle by bundleState
     var activeSource by remember(bundle.videoId, source.url) { mutableStateOf(source) }
     var addonSubtitles by remember(bundle.videoId) {
@@ -566,7 +569,7 @@ fun TvPlayerScreen(
     // hiding the chrome action here would strand the user with no way to retry.
     val hasSubtitleControl = true
     val hasAudioControl = audioTracks.isNotEmpty() || !activeSource.audio.isNullOrBlank()
-    val hasSourcesControl = playableSources.isNotEmpty()
+    val hasSourcesControl = selectableSources.isNotEmpty()
     val hasEpisodesControl = media.episodes.isNotEmpty()
 
     val focusScope = rememberCoroutineScope()
@@ -2154,7 +2157,7 @@ fun TvPlayerScreen(
         }
         val panelOptions = when (activePanel) {
             TvPlayerPanel.SUBTITLES, TvPlayerPanel.AUDIO -> emptyList()
-            TvPlayerPanel.SOURCES -> playableSources.map { item ->
+            TvPlayerPanel.SOURCES -> selectableSources.map { item ->
                 TvPlayerOption(
                     key = SourceSelector.identityKey(item.toSourceCandidateForPlayer()),
                     title = listOf(PlayerSourceDisplay.providerTitle(item), PlayerSourceDisplay.groupTitle(item))
@@ -2163,6 +2166,7 @@ fun TvPlayerScreen(
                         listOfNotNull(PlayerSourceDisplay.distinctServerLabel(item)))
                         .filter(String::isNotBlank).distinctBy(String::lowercase).joinToString(" · "),
                     providerName = item.providerName,
+                    webEmbed = item.isWebPlayable,
 
                     selected = SourceSelector.identityKey(item.toSourceCandidateForPlayer()) ==
                         SourceSelector.identityKey(activeSource.toSourceCandidateForPlayer()),
@@ -2327,10 +2331,17 @@ fun TvPlayerScreen(
                 when (activePanel) {
                     TvPlayerPanel.SUBTITLES, TvPlayerPanel.AUDIO -> Unit
                     TvPlayerPanel.SOURCES -> {
-                        val target = playableSources.firstOrNull {
+                        val target = selectableSources.firstOrNull {
                             SourceSelector.identityKey(it.toSourceCandidateForPlayer()) == option.key
                         }
                         if (target != null) {
+                            if (target.isWebPlayable) {
+                                if (com.vueo.shared.core.player.WebEmbedActivity.open(context, target)) {
+                                    player.pause()
+                                    closePanel()
+                                }
+                                return@VueoPlayerPresentation
+                            }
                             if (target.url != activeSource.url) {
                                 resumeTargetMs = player.currentPosition.coerceAtLeast(0L)
                                 saveProgress()
@@ -2756,6 +2767,7 @@ private fun StreamSource.toSourceCandidateForPlayer(): SourceCandidate =
         providerName = providerName,
         serverName = serverName,
         mimeType = mimeType,
+        webEmbed = webEmbed,
     )
 
 private suspend fun applyAndConfirmTvSubtitleChoice(

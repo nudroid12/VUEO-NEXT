@@ -31,6 +31,7 @@ fun StreamSource.toSourceCandidate(): SourceCandidate =
         mimeType = mimeType,
         subtitles = subtitles,
         addonHints = addonHints,
+        webEmbed = webEmbed,
     )
 
 fun SourceCandidate.toStreamSource(): StreamSource =
@@ -53,4 +54,5 @@ fun SourceCandidate.toStreamSource(): StreamSource =
         mimeType = mimeType,
         subtitles = subtitles,
         addonHints = addonHints,
+        webEmbed = webEmbed,
     )

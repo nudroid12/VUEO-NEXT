@@ -33,12 +33,19 @@ data class SourceCandidate(
     val mimeType: String? = null,
     val subtitles: List<com.vueo.shared.core.media.SubtitleTrack> = emptyList(),
     val addonHints: com.vueo.shared.core.media.AddonStreamHints? = null,
+    val webEmbed: Boolean = false,
 ) {
     /**
      * HTTP(S) direct media URLs can be opened by the shared playback transport.
      */
     val isDirectPlayable: Boolean
-        get() = com.vueo.shared.core.stremio.StremioUrls.isHttpUrl(url)
+        get() = !webEmbed && com.vueo.shared.core.stremio.StremioUrls.isHttpUrl(url)
+
+    val isWebPlayable: Boolean
+        get() = webEmbed && com.vueo.shared.core.stremio.StremioUrls.isHttpUrl(url)
+
+    val isManuallyPlayable: Boolean
+        get() = isDirectPlayable || isWebPlayable
 
     val isTorrent: Boolean
         get() = !infoHash.isNullOrBlank()

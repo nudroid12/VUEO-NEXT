@@ -94,9 +94,16 @@ data class StreamSource(
     val mimeType: String? = null,
     val subtitles: List<SubtitleTrack> = emptyList(),
     val addonHints: com.vueo.shared.core.media.AddonStreamHints? = null,
+    val webEmbed: Boolean = false,
 ) {
     val isDirectPlayable: Boolean
-        get() = com.vueo.shared.core.stremio.StremioUrls.isHttpUrl(url)
+        get() = !webEmbed && com.vueo.shared.core.stremio.StremioUrls.isHttpUrl(url)
+
+    val isWebPlayable: Boolean
+        get() = webEmbed && com.vueo.shared.core.stremio.StremioUrls.isHttpUrl(url)
+
+    val isManuallyPlayable: Boolean
+        get() = isDirectPlayable || isWebPlayable
 }
 
 /** Provider-declared sidecar processing. No provider identifiers or built-in keys. */

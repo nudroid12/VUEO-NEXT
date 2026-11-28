@@ -190,6 +190,7 @@ internal fun parseProviderStreams(
                     ) ?: displayName,
                 url =
                     url,
+                webEmbed = item.optString("type").trim().equals("web_embed", ignoreCase = true),
                 quality =
                     quality,
                 codec =
