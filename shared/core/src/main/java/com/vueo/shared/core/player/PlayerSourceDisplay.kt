@@ -30,6 +30,19 @@ object PlayerSourceDisplay {
             .joinToString("\n")
     }
 
+    fun distinctServerLabel(source: StreamSource): String? {
+        fun comparableName(value: String): String = value.trim { !it.isLetterOrDigit() }
+            .filterNot(Char::isWhitespace)
+
+        return source.serverName?.trim()?.takeIf { server ->
+            val name = comparableName(server)
+            name.isNotEmpty() && !server.contains("://") && !server.contains('\n') &&
+                listOf(providerTitle(source), groupTitle(source)).none {
+                    name.equals(comparableName(it), ignoreCase = true)
+                }
+        }
+    }
+
     fun compactDetails(source: StreamSource): String =
         ProviderSourceDetails.compactLine(source, PlayerSourcePolicy.assess(source))
 }

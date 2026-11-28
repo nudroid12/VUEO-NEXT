@@ -91,6 +91,30 @@ object ProviderSourceDetails {
             }
     }
 
+    private val releaseTypePattern = Regex(
+        """(?i)(?<![a-z0-9])(?:web[ ._-]?dl|web[ ._-]?rip|blu[ ._-]?ray|b[dr][ ._-]?rip|hd[ ._-]?cam|cam[ ._-]?rip|cam|hd[ ._-]?ts|telesync|hdtv|dvd[ ._-]?rip)(?![a-z0-9])""",
+    )
+
+    private fun releaseType(source: StreamSource): String? {
+        val filename = source.url?.let { runCatching { java.net.URI(it).path }.getOrNull() }
+            ?.substringAfterLast('/')
+        val match = sequenceOf(source.name, source.serverName, source.quality, filename)
+            .filterNotNull()
+            .firstNotNullOfOrNull { releaseTypePattern.find(it)?.value }
+            ?: return null
+        return when (match.uppercase().filter(Char::isLetterOrDigit)) {
+            "WEBDL" -> "WEB-DL"
+            "WEBRIP" -> "WEBRip"
+            "BLURAY" -> "Blu-ray"
+            "BDRIP" -> "BDRip"
+            "BRRIP" -> "BRRip"
+            "CAMRIP" -> "CAM"
+            "HDTS" -> "HDTS"
+            "DVDRIP" -> "DVDRip"
+            else -> match.uppercase().filter(Char::isLetterOrDigit)
+        }
+    }
+
     /** Keep only information needed to switch between streams in the player. */
     fun compactLine(source: StreamSource, assessment: PlayerSourceAssessment): String {
         val tokens = lines(source, assessment).flatMap { line ->
@@ -109,7 +133,7 @@ object ProviderSourceDetails {
         val audio = tokens.firstOrNull { Field.AUDIO.pattern.containsMatchIn(it) }
             ?: knownValue(source.audio)
         val subtitles = tokens.firstOrNull { Field.SUBTITLE.pattern.containsMatchIn(it) }
-        return listOfNotNull(quality, format, audio, subtitles)
+        return listOfNotNull(quality, releaseType(source), format, audio, subtitles)
             .distinctBy(String::lowercase)
             .joinToString(" · ")
     }

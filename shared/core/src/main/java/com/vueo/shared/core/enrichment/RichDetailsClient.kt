@@ -6,6 +6,7 @@ import com.vueo.shared.core.media.MediaItem
 import com.vueo.shared.core.media.MediaPerson
 import com.vueo.shared.core.plugin.TmdbResolver
 import com.vueo.shared.core.enrichment.MetadataHttp
+import java.util.Locale
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -112,7 +113,7 @@ object RichDetailsClient {
         val certificationEntries = json
             .optJSONObject(if (isSeries) "content_ratings" else "release_dates")
             ?.optJSONArray("results")
-        val tmdbCertification = certificationEntries.firstUsableCertification(isSeries)
+        val tmdbCertification = certificationEntries.detailCertification(isSeries)
         val tmdbImdbId = ContentWarningRepository.extractImdbId(
             json.optJSONObject("external_ids")?.optString("imdb_id"),
         ) ?: ContentWarningRepository.extractImdbId(json.optString("imdb_id"))
@@ -435,16 +436,22 @@ object RichDetailsClient {
         return null
     }
 
-    private fun JSONArray?.firstUsableCertification(isSeries: Boolean): String? {
+    private fun JSONArray?.detailCertification(isSeries: Boolean): String? {
         if (this == null) return null
-        for (index in 0 until length()) {
-            val entry = optJSONObject(index) ?: continue
-            if (isSeries) {
-                ContentWarningRepository.usableCertification(entry.optString("rating"))?.let { return it }
-            } else {
+        val entries = (0 until length()).mapNotNull { optJSONObject(it) }
+        val regions = listOf("US", "GB", Locale.getDefault().country.uppercase(Locale.ROOT))
+            .filter(String::isNotBlank)
+            .distinct()
+        for (region in regions) {
+            for (entry in entries) {
+                if (!entry.optString("iso_3166_1").equals(region, ignoreCase = true)) continue
+                if (isSeries) {
+                    ContentWarningRepository.usableCertification(entry.optString("rating"))?.let { return it }
+                    continue
+                }
                 val releases = entry.optJSONArray("release_dates") ?: continue
-                for (releaseIndex in 0 until releases.length()) {
-                    val rating = releases.optJSONObject(releaseIndex)?.optString("certification")
+                for (index in 0 until releases.length()) {
+                    val rating = releases.optJSONObject(index)?.optString("certification")
                     ContentWarningRepository.usableCertification(rating)?.let { return it }
                 }
             }

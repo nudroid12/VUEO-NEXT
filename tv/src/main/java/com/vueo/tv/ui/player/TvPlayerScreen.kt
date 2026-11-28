@@ -2139,10 +2139,7 @@ fun TvPlayerScreen(
                     title = listOf(PlayerSourceDisplay.providerTitle(item), PlayerSourceDisplay.groupTitle(item))
                         .distinctBy(String::lowercase).joinToString(" · "),
                     meta = (PlayerSourceDisplay.compactDetails(item).split(" · ") +
-                        listOfNotNull(item.serverName?.trim()?.takeIf {
-                            it.isNotEmpty() && !it.contains("://") && !it.contains('\n') &&
-                                !it.equals(PlayerSourceDisplay.providerTitle(item), ignoreCase = true)
-                        }))
+                        listOfNotNull(PlayerSourceDisplay.distinctServerLabel(item)))
                         .filter(String::isNotBlank).distinctBy(String::lowercase).joinToString(" · "),
                     providerName = item.providerName,
 

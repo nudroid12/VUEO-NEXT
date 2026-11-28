@@ -28,7 +28,7 @@ object ContentWarningRepository {
     private val unratedCodes = setOf("NR", "UR", "UNRATED", "NOT RATED", "N/A", "UNKNOWN")
 
     fun detailCertification(media: MediaItem): String? =
-        usableCertification(media.tmdbCertification) ?: usableCertification(media.certification)
+        usableCertification(media.tmdbCertification)
 
     internal fun usableCertification(value: String?): String? =
         value?.trim()?.takeIf { it.isNotEmpty() && !it.equals("null", ignoreCase = true) && it.uppercase() !in unratedCodes }
