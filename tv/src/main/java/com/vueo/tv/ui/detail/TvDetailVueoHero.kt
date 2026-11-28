@@ -219,7 +219,7 @@ internal fun VueoDetailHero(
         val releaseMeta = listOfNotNull(releaseDate) + secondaryMeta
         if (status != null || releaseMeta.isNotEmpty()) {
             Row(
-                modifier = Modifier.fillMaxWidth(VueoHeroContentWidth),
+                modifier = Modifier.fillMaxWidth(VueoHeroContentWidth).padding(vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {

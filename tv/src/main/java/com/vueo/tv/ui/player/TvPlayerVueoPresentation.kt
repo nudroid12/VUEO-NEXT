@@ -62,8 +62,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -448,8 +446,8 @@ private fun VueoContentWarningsOverlay(
                     modifier = Modifier.alpha(itemAlphas.getOrNull(index)?.value ?: 0f),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    OutlinedWarningText(warning.label, 12.sp, FontWeight.SemiBold)
-                    OutlinedWarningText(" • ${warning.severity}", 11.sp)
+                    ShadowedWarningText(warning.label, 12.sp, FontWeight.SemiBold)
+                    ShadowedWarningText(" • ${warning.severity}", 11.sp)
                 }
             }
         }
@@ -471,37 +469,28 @@ private fun VueoAgeRatingFallback(
     }
 
     Box(Modifier.alpha(opacity.value)) {
-        OutlinedWarningText(certification, 13.sp, FontWeight.SemiBold)
+        ShadowedWarningText(certification, 13.sp, FontWeight.SemiBold)
     }
 }
 
 @Composable
-private fun OutlinedWarningText(
+private fun ShadowedWarningText(
     text: String,
     fontSize: TextUnit,
     weight: FontWeight = FontWeight.Normal,
 ) {
     val density = LocalDensity.current
-    val outline = with(density) { 1.5.dp.toPx() }
     val shadowOffset = with(density) { 1.dp.toPx() }
     val style = LocalTextStyle.current.copy(
         fontSize = fontSize,
         fontWeight = weight,
         lineHeight = 15.sp,
     )
-    Box {
-        Text(
-            text = text,
-            color = Color.Black,
-            style = style.copy(drawStyle = Stroke(outline)),
-            modifier = Modifier.clearAndSetSemantics {},
-        )
-        Text(
-            text = text,
-            color = Color.White,
-            style = style.copy(shadow = Shadow(Color.Black, Offset(0f, shadowOffset), shadowOffset * 2f)),
-        )
-    }
+    Text(
+        text = text,
+        color = Color.White,
+        style = style.copy(shadow = Shadow(Color.Black, Offset(0f, shadowOffset), shadowOffset * 2f)),
+    )
 }
 
 
