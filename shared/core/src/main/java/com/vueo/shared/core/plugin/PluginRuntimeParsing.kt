@@ -99,6 +99,11 @@ internal fun parseProviderStreams(
                         return@mapNotNull null
                     }
 
+            if (item.optString("type").trim().equals("web_embed", ignoreCase = true)) {
+                onDiagnostic?.invoke("Entry $index rejected: embedded page is not a direct stream")
+                return@mapNotNull null
+            }
+
             val url =
                 item.optString("url")
                     .takeIf {
@@ -190,7 +195,6 @@ internal fun parseProviderStreams(
                     ) ?: displayName,
                 url =
                     url,
-                webEmbed = item.optString("type").trim().equals("web_embed", ignoreCase = true),
                 quality =
                     quality,
                 codec =

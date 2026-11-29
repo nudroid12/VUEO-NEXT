@@ -900,9 +900,8 @@ internal fun PlayerScreen(
 
     // UI row identity is session-stable. Keep recovery ranking separate from display order.
     val sourceDisplayOrder = remember(mediaKey) { linkedMapOf<String, Int>() }
-    val selectableSources = remember(playableSources, availableSources) {
-        (playableSources + availableSources.filter { it.isWebPlayable }).distinctBy { it.url }
-    }
+
+    val selectableSources = remember(playableSources) { playableSources.distinctBy { it.url } }
     val workspaceSources = remember(mediaKey, selectableSources) {
         selectableSources.forEach { candidate ->
             candidate.url?.let { url -> sourceDisplayOrder.getOrPut(url) { sourceDisplayOrder.size } }
@@ -3138,13 +3137,7 @@ internal fun PlayerScreen(
             sourcesStopped = sourcesStopped,
             onRefresh = onRefreshSources,
             onStop = onStopSources,
-            onSelect = selectSource@{ candidate ->
-                if (candidate.isWebPlayable) {
-                    if (com.vueo.shared.core.player.WebEmbedActivity.open(context, candidate)) {
-                        player.pause()
-                    }
-                    return@selectSource
-                }
+            onSelect = { candidate ->
                 sourceRecoverySession.allowRetry(candidate)
                 failedSourceUrls = sourceRecoverySession.failedSourceUrls()
                 val switchPosition = player.currentPosition

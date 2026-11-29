@@ -469,7 +469,7 @@ private fun VueoOptionRow(
                         maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        if (option.playbackFailed) "Failed" else if (option.selected) "Playing" else if (option.webEmbed) "Web" else "Direct",
+                        if (option.playbackFailed) "Failed" else if (option.selected) "Playing" else "Direct",
                         color = statusColor, fontSize = 10.sp, fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.background(statusColor.copy(alpha = .12f), RoundedCornerShape(50))
                             .padding(horizontal = 6.dp, vertical = 3.dp),

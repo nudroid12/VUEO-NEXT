@@ -150,7 +150,6 @@ internal data class TvPlayerOption(
     val enabled: Boolean = true,
     val providerName: String? = null,
     val playbackFailed: Boolean = false,
-    val webEmbed: Boolean = false,
 )
 
 // Persistence launched from this scope survives the Player composable leaving the tree.
@@ -261,11 +260,11 @@ fun TvPlayerScreen(
 
     val selectableSources = remember(bundle.sources, source.url) {
         (listOf(source) + bundle.sources)
-            .filter { it.isManuallyPlayable }
+            .filter { it.isDirectPlayable }
             .distinctBy { SourceSelector.identityKey(it.toSourceCandidateForPlayer()) }
     }
     val latestPlayableSources = androidx.compose.runtime.rememberUpdatedState(
-        remember(selectableSources) { selectableSources.filter { it.isDirectPlayable } }
+        selectableSources
     )
     val latestBundle by bundleState
     var activeSource by remember(bundle.videoId, source.url) { mutableStateOf(source) }
@@ -2166,7 +2165,6 @@ fun TvPlayerScreen(
                         listOfNotNull(PlayerSourceDisplay.distinctServerLabel(item)))
                         .filter(String::isNotBlank).distinctBy(String::lowercase).joinToString(" · "),
                     providerName = item.providerName,
-                    webEmbed = item.isWebPlayable,
 
                     selected = SourceSelector.identityKey(item.toSourceCandidateForPlayer()) ==
                         SourceSelector.identityKey(activeSource.toSourceCandidateForPlayer()),
@@ -2335,13 +2333,6 @@ fun TvPlayerScreen(
                             SourceSelector.identityKey(it.toSourceCandidateForPlayer()) == option.key
                         }
                         if (target != null) {
-                            if (target.isWebPlayable) {
-                                if (com.vueo.shared.core.player.WebEmbedActivity.open(context, target)) {
-                                    providerUsage.record(target.providerName)
-                                    player.pause()
-                                }
-                                return@VueoPlayerPresentation
-                            }
                             if (target.url != activeSource.url) {
                                 resumeTargetMs = player.currentPosition.coerceAtLeast(0L)
                                 saveProgress()
@@ -2767,7 +2758,6 @@ private fun StreamSource.toSourceCandidateForPlayer(): SourceCandidate =
         providerName = providerName,
         serverName = serverName,
         mimeType = mimeType,
-        webEmbed = webEmbed,
     )
 
 private suspend fun applyAndConfirmTvSubtitleChoice(

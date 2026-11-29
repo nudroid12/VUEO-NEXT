@@ -126,7 +126,7 @@ class SourceDiscoveryEngine(
         }
         var providerOrder = cachedStreams
             .asSequence()
-            .filter { it.isManuallyPlayable }
+            .filter { it.isDirectPlayable }
             .map(::providerKey)
             .distinct()
             .toList()
@@ -243,7 +243,7 @@ class SourceDiscoveryEngine(
             val next = providerOrder.toMutableList()
             candidates
                 .asSequence()
-                .filter { it.isManuallyPlayable }
+                .filter { it.isDirectPlayable }
                 .map(::providerKey)
                 .distinct()
                 .forEach { provider ->

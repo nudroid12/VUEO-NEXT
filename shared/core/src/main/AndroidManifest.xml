@@ -3,12 +3,6 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <application>
         <activity
-            android:name="com.vueo.shared.core.player.WebEmbedActivity"
-            android:exported="false"
-            android:screenOrientation="sensorLandscape"
-            android:configChanges="orientation|screenSize|keyboardHidden"
-            android:theme="@android:style/Theme.Material.NoActionBar" />
-        <activity
             android:name="com.vueo.shared.core.plugin.ProviderBrowserAccessActivity"
             android:exported="false"
             android:launchMode="singleTop"
