@@ -102,7 +102,7 @@ internal fun VueoPlayerAudioWorkspace(
                 .fillMaxHeight()
                 .width(520.dp)
                 .background(TvDesign.SurfaceElevated.copy(alpha = 0.961f))
-                .padding(start = 20.dp, top = 24.dp, end = 28.dp, bottom = 48.dp),
+                .padding(start = 20.dp, top = 24.dp, end = 28.dp, bottom = 28.dp),
         ) {
             Text(
                 "Audio",
@@ -122,7 +122,7 @@ internal fun VueoPlayerAudioWorkspace(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
-                    .padding(horizontal = 14.dp, vertical = 14.dp),
+                    .padding(horizontal = 8.dp, vertical = 8.dp),
             ) {
                 VueoOptionList(
                     options = options,

@@ -155,22 +155,13 @@ internal fun VueoPlayerSourcesPanel(
             if (active) tabRequester(null).requestTvFocus()
         }
     }
-    LaunchedEffect(active, options.any { it.enabled }) {
-        if (active && initialSourceFocus && options.none { it.enabled }) {
-            refreshRequester.requestTvFocus()
+    val hasEnabledSource = filteredOptions.any { it.enabled }
+    LaunchedEffect(active, hasEnabledSource) {
+        if (active && initialSourceFocus && !hasEnabledSource && refreshRequester.requestTvFocus()) {
+            initialSourceFocus = false
         }
     }
 
-    fun changeProvider(direction: Int) {
-        val index = tabs.indexOf(selectedProvider) + direction
-        if (index !in tabs.indices) return
-        val provider = tabs[index]
-        if (runCatching { tabRequester(provider).requestFocus() }.getOrDefault(false)) {
-            selectedProvider = provider
-            initialSourceFocus = false
-            enterListRequest++
-        }
-    }
     Box(Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
@@ -227,7 +218,7 @@ internal fun VueoPlayerSourcesPanel(
                 overflow = TextOverflow.Ellipsis,
             )
             Spacer(Modifier.height(12.dp))
-            VueoLeadingTabs {
+            VueoVisibleItems {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp).horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -247,7 +238,7 @@ internal fun VueoPlayerSourcesPanel(
                                 .focusProperties {
                                     up = refreshRequester
                                     left = if (index > 0) tabRequester(tabs[index - 1]) else FocusRequester.Cancel
-                                    right = if (index < tabs.lastIndex) tabRequester(tabs[index + 1]) else refreshRequester
+                                    right = if (index < tabs.lastIndex) tabRequester(tabs[index + 1]) else FocusRequester.Cancel
                                 }
                                 .onFocusChanged {
                                     focused = it.isFocused
@@ -261,7 +252,7 @@ internal fun VueoPlayerSourcesPanel(
                                     if (event.nativeKeyEvent.keyCode == KeyEvent.KEYCODE_DPAD_DOWN) {
                                         if (event.type == KeyEventType.KeyDown) {
                                             onInteraction()
-                                            if (event.nativeKeyEvent.repeatCount == 0) enterListRequest++
+                                            if (hasEnabledSource && event.nativeKeyEvent.repeatCount == 0) enterListRequest++
                                         }
                                         true
                                     } else false
@@ -298,7 +289,7 @@ internal fun VueoPlayerSourcesPanel(
                     entryFocusRequester = listEntryRequester,
                     assignInitialFocus = active && initialSourceFocus,
                     entryRequest = enterListRequest.takeIf { active },
-                    onHorizontal = { direction -> if (active) changeProvider(direction) },
+                    sourceRows = true,
                     onFocused = { initialSourceFocus = false },
                 )
             }
@@ -319,7 +310,7 @@ internal fun VueoOptionList(
     onFocused: (TvPlayerOption) -> Unit = {},
     assignInitialFocus: Boolean = true,
     entryRequest: Int? = null,
-    onHorizontal: ((Int) -> Unit)? = null,
+    sourceRows: Boolean = false,
 ) {
     val state = rememberLazyListState()
     val requesters = remember { mutableMapOf<String, FocusRequester>() }
@@ -346,37 +337,43 @@ internal fun VueoOptionList(
 
     LaunchedEffect(options, initialFocusKey, assignInitialFocus, initialFocusAssigned) {
         if (!assignInitialFocus || initialFocusAssigned || firstEnabledIndex < 0) return@LaunchedEffect
-        state.scrollToItem(initialIndex)
+        if (state.layoutInfo.visibleItemsInfo.none { it.index == initialIndex }) {
+            state.scrollToItem(initialIndex)
+        }
         if (requesterFor(initialIndex).requestTvFocus()) {
             initialFocusAssigned = true
         }
     }
     LaunchedEffect(entryRequest, options.getOrNull(firstEnabledIndex)?.key) {
         if (entryRequest == null || entryRequest == handledEntryRequest || firstEnabledIndex < 0) return@LaunchedEffect
-        state.scrollToItem(firstEnabledIndex)
+        if (state.layoutInfo.visibleItemsInfo.none { it.index == firstEnabledIndex }) {
+            state.scrollToItem(firstEnabledIndex)
+        }
         if (requesterFor(firstEnabledIndex).requestTvFocus()) handledEntryRequest = entryRequest
     }
     if (options.isEmpty()) {
         Text("Nothing available for this stream.", color = Color.White.copy(alpha = .52f), fontSize = 12.sp)
         return
     }
-    LazyColumn(
-        state = state,
-        modifier = Modifier.fillMaxHeight(maxHeightFraction),
-        verticalArrangement = Arrangement.spacedBy(7.dp),
-    ) {
-        itemsIndexed(options, key = { _, option -> option.key }) { index, option ->
-            VueoOptionRow(
-                option = option,
-                requester = requesterFor(index),
-                topRequester = topRequester,
-                blockUp = index == firstEnabledIndex,
-                blockDown = index == lastEnabledIndex,
-                onHorizontal = onHorizontal,
-                onInteraction = onInteraction,
-                onFocused = { onFocused(option) },
-            ) {
-                onSelected(option)
+    VueoVisibleItems {
+        LazyColumn(
+            state = state,
+            modifier = Modifier.fillMaxHeight(maxHeightFraction),
+            verticalArrangement = Arrangement.spacedBy(7.dp),
+        ) {
+            itemsIndexed(options, key = { _, option -> option.key }) { index, option ->
+                VueoOptionRow(
+                    option = option,
+                    requester = requesterFor(index),
+                    topRequester = topRequester,
+                    blockUp = index == firstEnabledIndex,
+                    blockDown = index == lastEnabledIndex,
+                    sourceRows = sourceRows,
+                    onInteraction = onInteraction,
+                    onFocused = { onFocused(option) },
+                ) {
+                    onSelected(option)
+                }
             }
         }
     }
@@ -389,7 +386,7 @@ private fun VueoOptionRow(
     topRequester: FocusRequester,
     blockUp: Boolean,
     blockDown: Boolean,
-    onHorizontal: ((Int) -> Unit)?,
+    sourceRows: Boolean,
     onInteraction: () -> Unit,
     onFocused: () -> Unit,
     onSelected: () -> Unit,
@@ -414,14 +411,6 @@ private fun VueoOptionRow(
                 }
             }
             .onPreviewKeyEvent { event ->
-                val code = event.nativeKeyEvent.keyCode
-                if (onHorizontal != null && (code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT)) {
-                    if (event.type == KeyEventType.KeyDown && event.nativeKeyEvent.repeatCount == 0) {
-                        onInteraction()
-                        onHorizontal(if (code == KeyEvent.KEYCODE_DPAD_LEFT) -1 else 1)
-                    }
-                    return@onPreviewKeyEvent true
-                }
                 if (!event.isTvPanelActivationKey()) return@onPreviewKeyEvent false
                 onInteraction()
                 if (event.type == KeyEventType.KeyUp && option.enabled) onSelected()
@@ -458,7 +447,7 @@ private fun VueoOptionRow(
                 )
         )
         Spacer(Modifier.width(11.dp))
-        if (option.providerName != null || onHorizontal != null) {
+        if (option.providerName != null || sourceRows) {
             val foreground = if (option.selected) TvDesign.OnAccent else Color.White
             val statusColor = if (option.playbackFailed && !option.selected) Color(0xFFFF7777) else foreground
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -485,7 +474,7 @@ private fun VueoOptionRow(
             Text(
                 option.title,
                 color = if (option.selected) TvDesign.OnAccent else if (option.enabled) Color.White else Color.White.copy(alpha = .30f),
-                fontSize = 12.sp,
+                fontSize = 13.sp,
                 fontWeight = if (focused || option.selected) FontWeight.SemiBold else FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -495,7 +484,7 @@ private fun VueoOptionRow(
                 Text(
                     it,
                     color = (if (option.selected) TvDesign.OnAccent else Color.White).copy(alpha = if (option.providerName != null) .72f else .48f),
-                    fontSize = 9.sp,
+                    fontSize = 11.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -617,7 +606,7 @@ internal fun VueoPlayerEpisodesPanel(
                 .fillMaxHeight()
                 .width(520.dp)
                 .background(TvDesign.SurfaceElevated.copy(alpha = 0.961f))
-                .padding(start = 20.dp, top = 24.dp, end = 28.dp, bottom = 48.dp),
+                .padding(start = 20.dp, top = 24.dp, end = 28.dp, bottom = 28.dp),
         ) {
             Text(
                 "Episodes",
@@ -668,7 +657,7 @@ internal fun VueoPlayerEpisodesPanel(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
-                    .padding(horizontal = 14.dp, vertical = 14.dp),
+                    .padding(horizontal = 8.dp, vertical = 8.dp),
             ) {
                 Box(Modifier.fillMaxWidth().weight(1f)) {
                     VueoEpisodeList(
@@ -1031,21 +1020,21 @@ private fun VueoEpisodeRow(
             Text(
                 episode.title.ifBlank { "Episode ${episode.episode}" },
                 color = if (selected) TvDesign.OnAccent else Color.White,
-                fontSize = 12.sp,
+                fontSize = 13.sp,
                 lineHeight = 15.sp,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             vueoPlayerFormatReleaseDate(episode.released)?.let {
-                Text(it, color = (if (selected) TvDesign.OnAccent else Color.White).copy(alpha = .42f), fontSize = 9.sp)
+                Text(it, color = (if (selected) TvDesign.OnAccent else Color.White).copy(alpha = .42f), fontSize = 11.sp)
             }
             episode.overview?.takeIf { it.isNotBlank() }?.let {
                 Text(
                     it,
                     color = (if (selected) TvDesign.OnAccent else Color.White).copy(alpha = .48f),
-                    fontSize = 9.sp,
-                    lineHeight = 12.sp,
+                    fontSize = 11.sp,
+                    lineHeight = 14.sp,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -1055,7 +1044,7 @@ private fun VueoEpisodeRow(
                     Text(
                         "Playing",
                         color = TvDesign.OnAccent.copy(alpha = .72f),
-                        fontSize = 9.sp,
+                        fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
                     )
                 }
@@ -1063,7 +1052,7 @@ private fun VueoEpisodeRow(
                     Text(
                         "Watched",
                         color = Color.White.copy(alpha = .62f),
-                        fontSize = 9.sp,
+                        fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
                     )
                 }
@@ -1071,7 +1060,7 @@ private fun VueoEpisodeRow(
                     Text(
                         "Resume ${vueoEpisodeProgressTime(progress.positionMs)}",
                         color = Color.White.copy(alpha = .72f),
-                        fontSize = 9.sp,
+                        fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
                     )
                 }
@@ -1142,6 +1131,24 @@ private fun VueoLeadingTabs(content: @Composable () -> Unit) {
         object : BringIntoViewSpec {
             override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float =
                 if (containerSize > 0f && size > 0f) offset else 0f
+        }
+    }
+    CompositionLocalProvider(LocalBringIntoViewSpec provides reveal, content = content)
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun VueoVisibleItems(content: @Composable () -> Unit) {
+    val reveal = remember {
+        object : BringIntoViewSpec {
+            override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float =
+                when {
+                    containerSize <= 0f || size <= 0f -> 0f
+                    offset < 0f && offset + size > containerSize -> 0f
+                    offset < 0f -> offset
+                    offset + size > containerSize -> offset + size - containerSize
+                    else -> 0f
+                }
         }
     }
     CompositionLocalProvider(LocalBringIntoViewSpec provides reveal, content = content)

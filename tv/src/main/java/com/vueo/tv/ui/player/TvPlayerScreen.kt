@@ -161,14 +161,17 @@ private val tvPlayerPersistenceMutex = Mutex()
 private fun enqueueTvPlayerPersistence(
     block: () -> Unit,
     afterPersist: (() -> Unit)? = null,
+    onFinished: (() -> Unit)? = null,
 ) {
     tvPlayerPersistenceScope.launch {
-        tvPlayerPersistenceMutex.withLock {
-            block()
-        }
-        afterPersist?.let { callback ->
-            withContext(Dispatchers.Main.immediate) {
-                callback()
+        try {
+            tvPlayerPersistenceMutex.withLock { block() }
+            afterPersist?.let { callback ->
+                withContext(Dispatchers.Main.immediate) { callback() }
+            }
+        } finally {
+            onFinished?.let { callback ->
+                withContext(Dispatchers.Main.immediate) { callback() }
             }
         }
     }
@@ -721,7 +724,7 @@ fun TvPlayerScreen(
         noteInteraction()
     }
 
-    fun saveProgress(backgroundLibrary: Boolean = false) {
+    fun saveProgress(backgroundLibrary: Boolean = false, onFinished: (() -> Unit)? = null) {
         val duration = player.duration.takeIf { it > 0L && it != C.TIME_UNSET } ?: 0L
         val position = if (autoNextCompletedCurrent && duration > 0L) duration
             else player.currentPosition.coerceAtLeast(0L)
@@ -756,6 +759,7 @@ fun TvPlayerScreen(
             enqueueTvPlayerPersistence(
                 block = persistProgress,
                 afterPersist = notifyPersisted,
+                onFinished = onFinished,
             )
         } else {
             persistProgress()
@@ -794,8 +798,7 @@ fun TvPlayerScreen(
         // otherwise keep audio alive while Compose disposes the Player route.
         player.volume = 0f
         player.pause()
-        saveProgress(backgroundLibrary = true)
-        onBack()
+        saveProgress(backgroundLibrary = true, onFinished = onBack)
     }
 
     fun handleSourceFailure(message: String) {

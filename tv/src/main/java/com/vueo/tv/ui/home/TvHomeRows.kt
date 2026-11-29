@@ -200,7 +200,7 @@ internal fun TvModernHomeRows(
         if (!active || !routeReturnPending || routeFocusAnchor?.restoreReady != true) return@LaunchedEffect
         val anchor = routeFocusAnchor ?: return@LaunchedEffect
         val row = currentRows.firstOrNull { it.key == anchor.rowKey && it.entries.isNotEmpty() }
-            ?: (if (anchor.afterContinueWatchingRemoval) {
+            ?: (if (anchor.rowKey == "continue-watching") {
                 val index = anchor.capturedRowIndex.coerceIn(0, currentRows.size)
                 currentRows.drop(index).firstOrNull { it.entries.isNotEmpty() }
                     ?: currentRows.take(index).lastOrNull { it.entries.isNotEmpty() }

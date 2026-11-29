@@ -90,7 +90,6 @@ internal data class HomeRouteFocusAnchor(
     val restoreReady: Boolean = true,
     val capturedRowIndex: Int = -1,
     val verticalFirstRowKey: String? = null,
-    val afterContinueWatchingRemoval: Boolean = false,
 )
 
 internal object TvHomeFocusMemory {
