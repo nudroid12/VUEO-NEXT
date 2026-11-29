@@ -168,7 +168,7 @@ internal fun VueoPlayerSourcesPanel(
                 .then(panelModifier)
                 .align(Alignment.CenterEnd)
                 .fillMaxHeight()
-                .width(520.dp)
+                .width(VueoPlayerPanelWidth)
                 .background(TvDesign.SurfaceElevated.copy(alpha = 0.961f))
                 .padding(start = 20.dp, top = 24.dp, end = 28.dp, bottom = 28.dp),
         ) {
@@ -179,25 +179,31 @@ internal fun VueoPlayerSourcesPanel(
                 pluginsStopped -> "Scan stopped"
                 else -> null
             }
-            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        "Sources",
-                        modifier = Modifier.alignByBaseline(),
-                        color = Color.White,
-                        fontSize = 26.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    if (status != null) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.Top,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(
-                            status,
+                            "Sources",
                             modifier = Modifier.alignByBaseline(),
-                            color = Color.White.copy(alpha = .60f),
-                            fontSize = 11.sp,
+                            color = Color.White,
+                            fontSize = 26.sp,
+                            fontWeight = FontWeight.SemiBold,
                         )
+                        if (status != null) {
+                            Text(
+                                status,
+                                modifier = Modifier.alignByBaseline(),
+                                color = Color.White.copy(alpha = .60f),
+                                fontSize = 11.sp,
+                            )
+                        }
+                        if (searching) CircularProgressIndicator(Modifier.size(18.dp), color = TvDesign.Accent, strokeWidth = 2.dp)
                     }
-                    if (searching) CircularProgressIndicator(Modifier.size(18.dp), color = TvDesign.Accent, strokeWidth = 2.dp)
+                    VueoPanelContext(title)
                 }
                 VueoPlayerTopAction(
                     icon = if (searching) Icons.Default.Stop else Icons.Default.Refresh,
@@ -210,7 +216,6 @@ internal fun VueoPlayerSourcesPanel(
                     onClick = { if (searching) onStop() else onRefresh() },
                 )
             }
-            VueoPanelContext(title, Modifier.padding(horizontal = 8.dp))
             Spacer(Modifier.height(12.dp))
             VueoVisibleItems {
             Row(
@@ -598,7 +603,7 @@ internal fun VueoPlayerEpisodesPanel(
                 .then(panelModifier)
                 .align(Alignment.CenterEnd)
                 .fillMaxHeight()
-                .width(520.dp)
+                .width(VueoPlayerPanelWidth)
                 .background(TvDesign.SurfaceElevated.copy(alpha = 0.961f))
                 .padding(start = 20.dp, top = 24.dp, end = 28.dp, bottom = 28.dp),
         ) {
@@ -1179,3 +1184,21 @@ private fun VueoPanelStatusBadge(text: String, color: Color) {
 
 internal fun vueoPanelPlaybackContext(title: String, episode: EpisodeItem?): String =
     title + episode?.let { " · S${it.season}E${it.episode}" }.orEmpty()
+
+internal val VueoPlayerPanelWidth = 520.dp
+
+@Composable
+internal fun VueoWidePanelHeader(
+    title: String,
+    context: String,
+    status: String? = null,
+) {
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopEnd) {
+        Column(Modifier.width(VueoPlayerPanelWidth).padding(start = 28.dp, end = 36.dp)) {
+            VueoPanelHeader(title, context)
+            if (!status.isNullOrBlank()) {
+                Text(status, color = Color.White.copy(alpha = .56f), fontSize = 11.sp)
+            }
+        }
+    }
+}

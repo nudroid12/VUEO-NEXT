@@ -101,7 +101,7 @@ internal fun VueoPlayerAudioWorkspace(
                 .then(panelModifier)
                 .align(Alignment.CenterEnd)
                 .fillMaxHeight()
-                .width(520.dp)
+                .width(VueoPlayerPanelWidth)
                 .background(TvDesign.SurfaceElevated.copy(alpha = 0.961f))
                 .padding(start = 20.dp, top = 24.dp, end = 28.dp, bottom = 28.dp),
         ) {
