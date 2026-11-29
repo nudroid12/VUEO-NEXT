@@ -470,7 +470,8 @@ fun TvPlayerScreen(
     var resolvedImdbId by remember(mediaKey) { mutableStateOf<String?>(null) }
     var imdbLookupComplete by remember(mediaKey) { mutableStateOf(false) }
     var skipSegments by remember(mediaKey) { mutableStateOf<List<PlayerSkipSegment>>(emptyList()) }
-    val warningCertification = ContentWarningRepository.tvCertification(media)
+    val warningCertification = ContentWarningRepository.detailCertification(media)
+        ?: ContentWarningRepository.tvCertification(media)
     var contentWarnings by remember(mediaKey) { mutableStateOf<List<ContentWarning>?>(null) }
     var warningVisible by remember(mediaKey, playerSessionId) { mutableStateOf(false) }
     var warningShown by remember(mediaKey, playerSessionId) { mutableStateOf(false) }
@@ -2217,7 +2218,7 @@ fun TvPlayerScreen(
             activeSkip = activeSkip.takeUnless { pauseBackdropVisible },
             nextCountdown = nextCountdown,
             contentWarnings = contentWarnings.orEmpty(),
-            warningCertification = warningCertification.takeIf { contentWarnings?.isEmpty() == true },
+            warningCertification = warningCertification,
             warningVisible = warningVisible,
             onWarningComplete = { warningVisible = false },
             playbackError = playbackError,
@@ -2570,6 +2571,7 @@ fun TvPlayerScreen(
             exit = tvPlayerWorkspaceFadeOut(),
         ) {
             VueoPlayerSubtitleWorkspace(
+                playbackContext = vueoPanelPlaybackContext(media.name, episode),
                 refreshing = subtitleDiscoveryRefreshing,
                 refreshMessage = smartSubsMessage ?: if (smartSubsRefreshing) "Preparing SmartSubs choices…" else subtitleRefreshMessage,
                 onRefresh = ::requestSubtitleRefresh,
@@ -2649,6 +2651,7 @@ fun TvPlayerScreen(
             exit = tvPlayerWorkspaceFadeOut(),
         ) {
             VueoPlayerAudioWorkspace(
+                playbackContext = vueoPanelPlaybackContext(media.name, episode),
                 panelModifier = Modifier.animateEnterExit(
                     enter = tvPlayerSidePanelEnter(),
                     exit = tvPlayerSidePanelExit(),
@@ -2681,6 +2684,7 @@ fun TvPlayerScreen(
             exit = tvPanelExit(),
         ) {
             VueoPlayerMoreWorkspace(
+                playbackContext = vueoPanelPlaybackContext(media.name, episode),
                 playbackSpeed = playbackSpeed,
                 videoFit = videoFit,
                 autoPlayNextEpisode = autoPlayNextEpisode,

@@ -179,7 +179,7 @@ internal fun VueoPlayerSourcesPanel(
                 pluginsStopped -> "Scan stopped"
                 else -> null
             }
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
@@ -210,13 +210,7 @@ internal fun VueoPlayerSourcesPanel(
                     onClick = { if (searching) onStop() else onRefresh() },
                 )
             }
-            Text(
-                title,
-                color = Color.White.copy(alpha = .82f),
-                fontSize = 13.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            VueoPanelContext(title, Modifier.padding(horizontal = 8.dp))
             Spacer(Modifier.height(12.dp))
             VueoVisibleItems {
             Row(
@@ -457,11 +451,9 @@ private fun VueoOptionRow(
                         fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f),
                         maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
-                    Text(
+                    VueoPanelStatusBadge(
                         if (option.playbackFailed) "Failed" else if (option.selected) "Playing" else "Direct",
-                        color = statusColor, fontSize = 10.sp, fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.background(statusColor.copy(alpha = .12f), RoundedCornerShape(50))
-                            .padding(horizontal = 6.dp, vertical = 3.dp),
+                        statusColor,
                     )
                 }
                 option.meta?.takeIf(String::isNotBlank)?.let {
@@ -470,31 +462,33 @@ private fun VueoOptionRow(
                 }
             }
         } else {
-        Column(Modifier.weight(1f)) {
-            Text(
-                option.title,
-                color = if (option.selected) TvDesign.OnAccent else if (option.enabled) Color.White else Color.White.copy(alpha = .30f),
-                fontSize = 13.sp,
-                fontWeight = if (focused || option.selected) FontWeight.SemiBold else FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            option.meta?.takeIf { it.isNotBlank() }?.let {
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    it,
-                    color = (if (option.selected) TvDesign.OnAccent else Color.White).copy(alpha = if (option.providerName != null) .72f else .48f),
-                    fontSize = 11.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+            Column(Modifier.weight(1f)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        option.title,
+                        modifier = Modifier.weight(1f),
+                        color = if (option.selected) TvDesign.OnAccent else if (option.enabled) Color.White else Color.White.copy(alpha = .30f),
+                        fontSize = 13.sp,
+                        fontWeight = if (focused || option.selected) FontWeight.SemiBold else FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (option.selected) VueoPanelStatusBadge("Active", TvDesign.OnAccent)
+                }
+                option.meta?.takeIf { it.isNotBlank() }?.let {
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        it,
+                        color = (if (option.selected) TvDesign.OnAccent else Color.White).copy(alpha = if (option.providerName != null) .72f else .48f),
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
-        }
-        if (option.selected) {
-            Spacer(Modifier.width(8.dp))
-            Text(if (option.providerName != null) "Playing" else "Active",
-                color = TvDesign.OnAccent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-        }
         }
     }
 }
@@ -608,17 +602,12 @@ internal fun VueoPlayerEpisodesPanel(
                 .background(TvDesign.SurfaceElevated.copy(alpha = 0.961f))
                 .padding(start = 20.dp, top = 24.dp, end = 28.dp, bottom = 28.dp),
         ) {
-            Text(
-                "Episodes",
-                color = Color.White,
-                fontSize = 26.sp,
-                fontWeight = FontWeight.SemiBold,
-            )
+            VueoPanelHeader("Episodes", mediaTitle, Modifier.padding(horizontal = 8.dp))
             Spacer(Modifier.height(12.dp))
             if (seasons.size > 1) {
                 VueoLeadingTabs {
                 LazyRow(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
                     state = seasonListState,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     contentPadding = PaddingValues(vertical = 2.dp),
@@ -646,7 +635,7 @@ internal fun VueoPlayerEpisodesPanel(
                 Spacer(Modifier.height(12.dp))
             }
 
-            Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp)) {
+            Box(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
             TvEpisodeRangeControls(ranges, rangeRequester,
                 if (seasons.size > 1) seasonReturnRequester else FocusRequester.Cancel,
                 onDown = { ranges.focusCards = true; ranges.focusRequest++ },
@@ -926,8 +915,8 @@ private fun VueoEpisodeRow(
     ) {
         Box(
             Modifier
-                .width(130.dp)
-                .height(90.dp)
+                .width(120.dp)
+                .height(68.dp)
                 .clip(RoundedCornerShape(8.dp))
                 .background(TvDesign.SurfaceRaised)
         ) {
@@ -1017,17 +1006,25 @@ private fun VueoEpisodeRow(
         }
         Spacer(Modifier.width(13.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(
-                episode.title.ifBlank { "Episode ${episode.episode}" },
-                color = if (selected) TvDesign.OnAccent else Color.White,
-                fontSize = 13.sp,
-                lineHeight = 15.sp,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            val foreground = if (selected) TvDesign.OnAccent else Color.White
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    episode.title.ifBlank { "Episode ${episode.episode}" },
+                    modifier = Modifier.weight(1f),
+                    color = foreground,
+                    fontSize = 13.sp,
+                    lineHeight = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (selected) VueoPanelStatusBadge("Playing", foreground)
+            }
             vueoPlayerFormatReleaseDate(episode.released)?.let {
-                Text(it, color = (if (selected) TvDesign.OnAccent else Color.White).copy(alpha = .42f), fontSize = 11.sp)
+                Text(it, color = foreground.copy(alpha = .65f), fontSize = 10.sp)
             }
             episode.overview?.takeIf { it.isNotBlank() }?.let {
                 Text(
@@ -1040,14 +1037,7 @@ private fun VueoEpisodeRow(
                 )
             }
             when {
-                selected -> {
-                    Text(
-                        "Playing",
-                        color = TvDesign.OnAccent.copy(alpha = .72f),
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                }
+                selected -> Unit
                 watched -> {
                     Text(
                         "Watched",
@@ -1153,3 +1143,39 @@ private fun VueoVisibleItems(content: @Composable () -> Unit) {
     }
     CompositionLocalProvider(LocalBringIntoViewSpec provides reveal, content = content)
 }
+
+@Composable
+internal fun VueoPanelHeader(title: String, context: String, modifier: Modifier = Modifier) {
+    Column(modifier) {
+        Text(title, color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.SemiBold)
+        VueoPanelContext(context)
+    }
+}
+
+@Composable
+private fun VueoPanelContext(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text,
+        modifier = modifier,
+        color = Color.White.copy(alpha = .82f),
+        fontSize = 13.sp,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
+}
+
+@Composable
+private fun VueoPanelStatusBadge(text: String, color: Color) {
+    Text(
+        text = text,
+        color = color,
+        fontSize = 10.sp,
+        fontWeight = FontWeight.SemiBold,
+        maxLines = 1,
+        modifier = Modifier.background(color.copy(alpha = .12f), RoundedCornerShape(50))
+            .padding(horizontal = 6.dp, vertical = 3.dp),
+    )
+}
+
+internal fun vueoPanelPlaybackContext(title: String, episode: EpisodeItem?): String =
+    title + episode?.let { " · S${it.season}E${it.episode}" }.orEmpty()

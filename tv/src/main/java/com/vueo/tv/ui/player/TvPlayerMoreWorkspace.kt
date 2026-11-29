@@ -47,6 +47,7 @@ private val MorePlaybackSpeeds = listOf(.5f, .75f, 1f, 1.25f, 1.5f, 2f)
 
 @Composable
 internal fun VueoPlayerMoreWorkspace(
+    playbackContext: String,
     playbackSpeed: Float,
     videoFit: PlayerVideoFit,
     autoPlayNextEpisode: Boolean,
@@ -97,19 +98,8 @@ internal fun VueoPlayerMoreWorkspace(
                 .align(Alignment.CenterEnd)
                 .padding(top = 24.dp, end = 44.dp, bottom = SubtitleWorkspaceBottomClearance),
         ) {
-            Text(
-                "More",
-                color = Color.White,
-                fontSize = 26.sp,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                "Playback and session controls",
-                color = Color.White.copy(alpha = .56f),
-                fontSize = 11.sp,
-            )
-            Spacer(Modifier.height(14.dp))
+            VueoPanelHeader("More", playbackContext)
+            Spacer(Modifier.height(12.dp))
 
             Column(
                 modifier = Modifier

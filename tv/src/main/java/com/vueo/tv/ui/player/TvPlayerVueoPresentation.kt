@@ -235,11 +235,7 @@ internal fun VueoPlayerPresentation(
                     .align(Alignment.TopStart)
                     .padding(start = 32.dp, top = 32.dp),
             ) {
-                if (contentWarnings.isNotEmpty()) {
-                    VueoContentWarningsOverlay(contentWarnings, onWarningComplete)
-                } else if (warningCertification != null) {
-                    VueoAgeRatingFallback(warningCertification, onWarningComplete)
-                }
+                VueoContentWarningsOverlay(contentWarnings, warningCertification, onWarningComplete)
             }
         }
 
@@ -326,7 +322,7 @@ internal fun VueoPlayerPresentation(
                     enter = tvPlayerSidePanelEnter(),
                     exit = tvPlayerSidePanelExit(),
                 ),
-                title = media.name + episode?.let { " · S${it.season}E${it.episode}" }.orEmpty(),
+                title = vueoPanelPlaybackContext(media.name, episode),
                 options = displayedSourceOptions,
                 active = sourcesOpen,
                 searching = sourcesSearching,
@@ -362,7 +358,7 @@ internal fun VueoPlayerPresentation(
                     enter = tvPlayerSidePanelEnter(),
                     exit = tvPlayerSidePanelExit(),
                 ),
-                mediaTitle = media.name,
+                mediaTitle = vueoPanelPlaybackContext(media.name, episode),
                 media = media,
                 episodes = episodes,
                 currentEpisode = episode,
@@ -385,18 +381,20 @@ private val ContentWarningLineBrush = Brush.verticalGradient(
 @Composable
 private fun VueoContentWarningsOverlay(
     warnings: List<ContentWarning>,
+    certification: String?,
     onAnimationComplete: () -> Unit,
 ) {
     val count = warnings.size
-    if (count == 0) return
+    if (count == 0 && certification == null) return
 
-    val totalLineHeight = (count * 16) + ((count - 1) * 3)
+    val totalLineHeight = (count * 16) + ((count - 1).coerceAtLeast(0) * 3) +
+        if (certification != null) 23 + (if (count > 0) 3 else 0) else 0
     val containerAlpha = remember { Animatable(0f) }
     val lineHeightFraction = remember { Animatable(0f) }
     val itemAlphas = remember(count) { List(count) { Animatable(0f) } }
 
     val onComplete by rememberUpdatedState(onAnimationComplete)
-    LaunchedEffect(warnings) {
+    LaunchedEffect(warnings, certification) {
         containerAlpha.snapTo(0f)
         lineHeightFraction.snapTo(0f)
         itemAlphas.forEach { it.snapTo(0f) }
@@ -447,6 +445,16 @@ private fun VueoContentWarningsOverlay(
             modifier = Modifier.padding(start = 9.dp),
             verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
+            if (certification != null) {
+                Box(
+                    Modifier.height(23.dp)
+                        .border(1.dp, Color.White.copy(alpha = .75f), RoundedCornerShape(4.dp))
+                        .padding(horizontal = 7.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    ShadowedWarningText(certification, 13.sp, FontWeight.SemiBold)
+                }
+            }
             warnings.forEachIndexed { index, warning ->
                 Row(
                     modifier = Modifier.alpha(itemAlphas.getOrNull(index)?.value ?: 0f),
@@ -457,25 +465,6 @@ private fun VueoContentWarningsOverlay(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun VueoAgeRatingFallback(
-    certification: String,
-    onAnimationComplete: () -> Unit,
-) {
-    val opacity = remember { Animatable(0f) }
-    val onComplete by rememberUpdatedState(onAnimationComplete)
-    LaunchedEffect(certification) {
-        opacity.animateTo(1f, tween(250, easing = TvMotion.EaseOut))
-        delay(5_000L)
-        opacity.animateTo(0f, tween(250, easing = TvMotion.EaseInOut))
-        onComplete()
-    }
-
-    Box(Modifier.alpha(opacity.value)) {
-        ShadowedWarningText(certification, 13.sp, FontWeight.SemiBold)
     }
 }
 

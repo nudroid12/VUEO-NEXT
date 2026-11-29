@@ -68,6 +68,7 @@ import com.vueo.tv.ui.TvNetworkImage
 
 @Composable
 internal fun VueoPlayerSubtitleWorkspace(
+    playbackContext: String,
     panelModifier: Modifier = Modifier,
     refreshing: Boolean,
     refreshMessage: String?,
@@ -288,25 +289,13 @@ internal fun VueoPlayerSubtitleWorkspace(
             Column(
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Text(
-                    "Subtitles",
-                    color = Color.White,
-                    fontSize = 26.sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    when {
-                        refreshing -> "Refreshing subtitle discovery…"
-                        !refreshMessage.isNullOrBlank() -> refreshMessage
-                        else -> "Choose a language, track and style"
-                    },
-                    color = Color.White.copy(alpha = .56f),
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Normal,
-                )
+                VueoPanelHeader("Subtitles", playbackContext)
+                val status = if (refreshing) "Refreshing subtitle discovery…" else refreshMessage
+                if (!status.isNullOrBlank()) {
+                    Text(status, color = Color.White.copy(alpha = .56f), fontSize = 11.sp)
+                }
             }
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(12.dp))
 
             Row(
                 modifier = Modifier.fillMaxWidth().weight(1f),

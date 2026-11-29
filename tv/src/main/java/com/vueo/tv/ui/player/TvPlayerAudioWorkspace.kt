@@ -60,6 +60,7 @@ import com.vueo.tv.ui.TvNetworkImage
 
 @Composable
 internal fun VueoPlayerAudioWorkspace(
+    playbackContext: String,
     tracks: List<TvPlayerTrackChoice>,
     automaticSelected: Boolean,
     activeSourceLabel: String?,
@@ -104,19 +105,8 @@ internal fun VueoPlayerAudioWorkspace(
                 .background(TvDesign.SurfaceElevated.copy(alpha = 0.961f))
                 .padding(start = 20.dp, top = 24.dp, end = 28.dp, bottom = 28.dp),
         ) {
-            Text(
-                "Audio",
-                color = Color.White,
-                fontSize = 26.sp,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                if (tracks.isEmpty()) "No selectable alternate audio tracks" else "Choose an exact audio track",
-                color = Color.White.copy(alpha = .56f),
-                fontSize = 11.sp,
-            )
-            Spacer(Modifier.height(14.dp))
+            VueoPanelHeader("Audio", playbackContext, Modifier.padding(horizontal = 8.dp))
+            Spacer(Modifier.height(12.dp))
 
             Column(
                 modifier = Modifier
