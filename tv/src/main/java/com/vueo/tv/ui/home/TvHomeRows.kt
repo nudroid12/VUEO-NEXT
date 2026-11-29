@@ -159,7 +159,7 @@ internal fun TvModernHomeRows(
     onContentFocused: () -> Unit,
     onVerticalMotionChanged: (Boolean) -> Unit,
     onUpFromFirstRow: () -> Unit,
-    onLeftAtRowStart: ((HomeRouteFocusAnchor) -> Unit)?,
+    onLeftAtRowStart: (() -> Unit)?,
     onCatalogViewportChanged: (List<String>) -> Unit,
     onCatalogPageNeeded: (TvHomeRow, Int) -> Boolean,
     onFocused: (TvHomeRow, Int, TvHomeEntry) -> Unit,
@@ -253,14 +253,10 @@ internal fun TvModernHomeRows(
         if (previousPortraitLayout == rowsLayout.portraitCards) return@LaunchedEffect
         previousPortraitLayout = rowsLayout.portraitCards
         if (!active || routeReturnPending || navigationOwnsFocus || rows.isEmpty()) return@LaunchedEffect
-        val rowIndex = if (rowsLayout.portraitCards) {
-            rows.indexOfFirst { it.entries.isNotEmpty() }
-        } else {
-            rows.indexOfFirst { it.key == TvHomeFocusMemory.activeRowKey && it.entries.isNotEmpty() }
-                .takeIf { it >= 0 } ?: rows.indexOfFirst { it.entries.isNotEmpty() }
-        }
-        val row = rows.getOrNull(rowIndex) ?: return@LaunchedEffect
-        val cardIndex = if (rowsLayout.portraitCards) 0 else row.savedFocusIndex()
+        val rowIndex = rows.indexOfFirst { it.key == TvHomeFocusMemory.activeRowKey }
+            .takeIf { it >= 0 } ?: rows.indexOfFirst { it.key.startsWith("catalog:") }.coerceAtLeast(0)
+        val row = rows[rowIndex]
+        val cardIndex = row.savedFocusIndex()
         fastVerticalScrolling = false
         verticalState.scrollToItem(rowIndex)
         verticalFocusToken++
@@ -611,21 +607,6 @@ internal fun TvModernHomeRows(
                         )
                     }
                 }
-                fun captureAnchor(entry: TvHomeEntry): HomeRouteFocusAnchor =
-                    HomeRouteFocusAnchor(
-                        rowKey = row.key,
-                        cardKey = entry.key,
-                        cardIndex = row.entries.indexOfFirst { it.key == entry.key }.coerceAtLeast(0),
-                        horizontal = TvHomeHorizontalPosition(
-                            rowState.firstVisibleItemIndex, rowState.firstVisibleItemScrollOffset,
-                        ),
-                        verticalIndex = verticalState.firstVisibleItemIndex,
-                        verticalOffset = verticalState.firstVisibleItemScrollOffset,
-                        horizontalFirstCardKey = row.entries.getOrNull(rowState.firstVisibleItemIndex)?.key,
-                        capturedRowIndex = rowIndex,
-                        verticalFirstRowKey = currentRows.getOrNull(verticalState.firstVisibleItemIndex)?.key,
-                    )
-
                 TvModernHomeRow(
                     rowVisible = rowVisible,
                     rowsLayout = rowsLayout,
@@ -662,20 +643,33 @@ internal fun TvModernHomeRows(
                         }
                     },
                     onContentFocused = onContentFocused,
-                    onLeftAtRowStart = onLeftAtRowStart?.let { onLeft ->
-                        { onLeft(captureAnchor(row.entries.first())) }
-                    },
+                    onLeftAtRowStart = onLeftAtRowStart,
                     onCatalogPageNeeded = onCatalogPageNeeded,
                     onFocused = { focusedRow, index, entry ->
                         onFocused(focusedRow, index, entry)
                     },
                     onOpen = { entry ->
-                        onCaptureRouteFocusAnchor(captureAnchor(entry))
+                        val cardIndex = row.entries.indexOfFirst { it.key == entry.key }.coerceAtLeast(0)
+                        onCaptureRouteFocusAnchor(HomeRouteFocusAnchor(
+                            row.key, entry.key, cardIndex,
+                            TvHomeHorizontalPosition(rowState.firstVisibleItemIndex, rowState.firstVisibleItemScrollOffset),
+                            verticalState.firstVisibleItemIndex, verticalState.firstVisibleItemScrollOffset,
+                            horizontalFirstCardKey = row.entries.getOrNull(rowState.firstVisibleItemIndex)?.key,
+                            capturedRowIndex = rowIndex,
+                            verticalFirstRowKey = currentRows.getOrNull(verticalState.firstVisibleItemIndex)?.key,
+                        ))
                         onOpen(entry)
                     },
                     onPosterLongClick = { entry ->
                         if (row.isDynamicEpisodeRail()) {
-                            onCaptureRouteFocusAnchor(captureAnchor(entry))
+                            onCaptureRouteFocusAnchor(HomeRouteFocusAnchor(
+                                row.key, entry.key, row.entries.indexOfFirst { it.key == entry.key }.coerceAtLeast(0),
+                                TvHomeHorizontalPosition(rowState.firstVisibleItemIndex, rowState.firstVisibleItemScrollOffset),
+                                verticalState.firstVisibleItemIndex, verticalState.firstVisibleItemScrollOffset,
+                                horizontalFirstCardKey = row.entries.getOrNull(rowState.firstVisibleItemIndex)?.key,
+                                capturedRowIndex = rowIndex,
+                                verticalFirstRowKey = currentRows.getOrNull(verticalState.firstVisibleItemIndex)?.key,
+                            ))
                         }
                         onPosterLongClick(entry)
                     },
