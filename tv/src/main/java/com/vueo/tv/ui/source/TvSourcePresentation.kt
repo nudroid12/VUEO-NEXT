@@ -108,7 +108,7 @@ internal fun TvSourcePresentation(
     val sourceRequesters = remember(state.media.id, state.episode?.id) {
         mutableMapOf<String, FocusRequester>()
     }
-    var sourceFocusAssigned by remember(state.media.id, state.episode?.id) { mutableStateOf(false) }
+    var focusedSourceKey by remember(state.media.id, state.episode?.id) { mutableStateOf<String?>(null) }
     var userInteracted by remember(state.media.id, state.episode?.id) { mutableStateOf(false) }
     var focusFirstAfterProviderCycle by remember(state.media.id, state.episode?.id) { mutableStateOf(false) }
     var lastProviderCycleMs by remember { mutableLongStateOf(0L) }
@@ -142,20 +142,23 @@ internal fun TvSourcePresentation(
         return true
     }
 
-    LaunchedEffect(state.filteredSources, sourceFocusAssigned, userInteracted, active) {
-        if (!active) return@LaunchedEffect
-        if (userInteracted || sourceFocusAssigned || state.filteredSources.isEmpty()) {
+    val automaticSourceIndex = state.filteredSources.indexOfFirst {
+        sourceStableKey(it) == initialFocusedSourceKey
+    }.coerceAtLeast(0)
+    val automaticSource = state.filteredSources.getOrNull(automaticSourceIndex)
+    val automaticSourceKey = automaticSource?.let(::sourceStableKey)
+    LaunchedEffect(automaticSourceKey, automaticSourceIndex, userInteracted, active) {
+        if (!active || userInteracted || automaticSource == null || focusedSourceKey == automaticSourceKey) {
             return@LaunchedEffect
         }
-        val restoredIndex = state.filteredSources.indexOfFirst {
-            sourceStableKey(it) == initialFocusedSourceKey
-        }.coerceAtLeast(0)
-        val target = state.filteredSources[restoredIndex]
-        listState.scrollToItem(restoredIndex)
-        delay(90)
-        if (userInteracted) return@LaunchedEffect
-        runCatching { sourceRequester(target).requestFocus() }
-        sourceFocusAssigned = true
+        listState.scrollToItem(automaticSourceIndex)
+        val requester = sourceRequester(automaticSource)
+        repeat(4) {
+            withFrameNanos { }
+            if (userInteracted || runCatching { requester.requestFocus() }.getOrDefault(false)) {
+                return@LaunchedEffect
+            }
+        }
     }
 
     LaunchedEffect(state.selectedProvider, state.filteredSources, focusFirstAfterProviderCycle, active) {
@@ -181,6 +184,10 @@ internal fun TvSourcePresentation(
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .onPreviewKeyEvent { event ->
+                if (active && event.type == KeyEventType.KeyDown) userInteracted = true
+                false
+            }
             .background(TvDesign.Black),
     ) {
         SourceBackdrop(
@@ -215,14 +222,16 @@ internal fun TvSourcePresentation(
                 onSelectProvider = onSelectProvider,
                 onRefresh = {
                     userInteracted = true
-                    sourceFocusAssigned = false
                     onRefresh()
                 },
                 onStop = {
                     userInteracted = true
                     onStop()
                 },
-                onSourceFocused = onSourceFocused,
+                onSourceFocused = { source ->
+                    focusedSourceKey = sourceStableKey(source)
+                    if (userInteracted) onSourceFocused(source)
+                },
                 onCycleProvider = ::cycleProvider,
                 onPlay = onPlay,
                 modifier = Modifier
@@ -933,10 +942,7 @@ private fun SourceFilterChip(
             .focusRequester(requester)
             .onFocusChanged {
                 focused = it.isFocused
-                if (it.isFocused) {
-                    onInteraction()
-                    onFocused()
-                }
+                if (it.isFocused) onFocused()
             }
             .onPreviewKeyEvent { event ->
                 if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
@@ -1064,10 +1070,7 @@ private fun SourceList(
                 model = cardModel,
                 showEngineDetails = state.showEngineDetails,
                 requester = sourceRequester(source),
-                onFocused = {
-                    onInteraction()
-                    onSourceFocused(source)
-                },
+                onFocused = { onSourceFocused(source) },
                 onUpFromFirst = if (index == 0) {
                     {
                         runCatching { selectedProviderRequester().requestFocus() }

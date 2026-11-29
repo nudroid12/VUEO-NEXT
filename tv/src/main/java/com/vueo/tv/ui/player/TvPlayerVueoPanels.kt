@@ -456,10 +456,12 @@ private fun VueoOptionRow(
                         fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f),
                         maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
-                    VueoPanelStatusBadge(
-                        if (option.playbackFailed) "Failed" else if (option.selected) "Playing" else "Direct",
-                        statusColor,
-                    )
+                    if (option.playbackFailed || !option.selected) {
+                        VueoPanelStatusBadge(
+                            if (option.playbackFailed) "Failed" else "Direct",
+                            statusColor,
+                        )
+                    }
                 }
                 option.meta?.takeIf(String::isNotBlank)?.let {
                     Text(it, color = foreground.copy(alpha = .76f), fontSize = 11.sp,

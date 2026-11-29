@@ -187,7 +187,10 @@ fun TvSourceScreen(
             memory.selectedProvider = selectedProvider
         },
         onPlay = { source ->
-            bundle?.takeIf { active && source.isDirectPlayable }?.let { onPlay(it, source) }
+            bundle?.takeIf { active && source.isDirectPlayable }?.let {
+                memory.focusedSourceKey = sourceStableKey(source)
+                onPlay(it, source)
+            }
         },
     )
 }
