@@ -1,5 +1,24 @@
 package com.vueo.tv.detail
 
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.focusable
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.AnimatedVisibility
+import androidx.activity.compose.BackHandler
 import com.vueo.tv.ui.motion.*
 import androidx.compose.animation.core.animateFloatAsState
 import android.os.SystemClock
@@ -98,6 +117,17 @@ internal fun TvDetailPresentation(
 
     val playRequester = remember(mediaKey) { FocusRequester() }
     val listRequester = remember(mediaKey) { FocusRequester() }
+    val synopsisRequester = remember(mediaKey) { FocusRequester() }
+    val synopsis = state.item.description?.trim()?.takeIf { it.isNotBlank() }
+    var synopsisOpen by remember(mediaKey) { mutableStateOf(false) }
+
+    LaunchedEffect(active, synopsis) {
+        if (!active || synopsis == null) synopsisOpen = false
+    }
+    BackHandler(enabled = active && synopsisOpen) {
+        synopsisOpen = false
+        playRequester.requestFocus()
+    }
     val seasonRequester = remember(mediaKey) { FocusRequester() }
     val episodeRequester = remember(mediaKey) { FocusRequester() }
     val peopleContentRequester = remember(mediaKey) { FocusRequester() }
@@ -293,6 +323,7 @@ internal fun TvDetailPresentation(
                     listRequester = listRequester,
                     downRequester = firstBelowHero,
                     onPlay = onPlay,
+                    onOpenSynopsis = if (active && synopsis != null) ({ synopsisOpen = true }) else null,
                     onToggleList = onToggleList,
                     onToggleWatched = onToggleWatched,
                 )
@@ -431,5 +462,62 @@ internal fun TvDetailPresentation(
                 strokeWidth = 2.dp,
             )
         }
+
+        AnimatedVisibility(
+            visible = active && synopsisOpen && synopsis != null,
+            modifier = Modifier.align(Alignment.CenterEnd),
+            enter = fadeIn(tween(180)) + slideInHorizontally(tween(180, easing = TvMotion.EaseOut)) { it / 8 },
+            exit = fadeOut(tween(130)) + slideOutHorizontally(tween(130)) { it / 8 },
+        ) {
+            if (synopsis != null) {
+                TvDetailSynopsisPanel(synopsis, synopsisRequester, active && synopsisOpen)
+            }
+        }
+    }
+}
+
+@Composable
+private fun TvDetailSynopsisPanel(synopsis: String, requester: FocusRequester, active: Boolean) {
+    val scroll = rememberScrollState()
+    val scope = rememberCoroutineScope()
+    val scrollStep = with(LocalDensity.current) { 56.dp.toPx() }
+    LaunchedEffect(active) {
+        if (active) requester.requestFocus()
+    }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth(.44f)
+            .fillMaxHeight()
+            .background(TvDesign.SurfaceElevated.copy(alpha = .97f))
+            .focusRequester(requester)
+            .focusProperties {
+                up = FocusRequester.Cancel
+                down = FocusRequester.Cancel
+                left = FocusRequester.Cancel
+                right = FocusRequester.Cancel
+            }
+            .onPreviewKeyEvent { event ->
+                val direction = when (event.key) {
+                    Key.DirectionUp -> -1
+                    Key.DirectionDown -> 1
+                    else -> return@onPreviewKeyEvent false
+                }
+                if (active && event.type == KeyEventType.KeyDown) {
+                    scope.launch { scroll.scrollBy(direction * scrollStep) }
+                }
+                true
+            }
+            .focusable(active)
+            .padding(horizontal = 30.dp, vertical = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Text("Sinopsis", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.SemiBold)
+        Text(
+            synopsis,
+            modifier = Modifier.verticalScroll(scroll),
+            color = Color.White.copy(alpha = .90f),
+            fontSize = 16.sp,
+            lineHeight = 24.sp,
+        )
     }
 }

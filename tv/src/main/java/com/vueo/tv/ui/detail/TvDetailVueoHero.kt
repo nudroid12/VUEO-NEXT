@@ -1,5 +1,11 @@
 package com.vueo.tv.detail
 
+import android.os.SystemClock
+import android.view.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+
 import kotlin.math.abs
 import kotlinx.coroutines.flow.first
 import com.vueo.tv.ui.motion.tvTunedSpec
@@ -87,6 +93,7 @@ internal fun VueoDetailHero(
     listRequester: FocusRequester,
     downRequester: FocusRequester?,
     onPlay: () -> Unit,
+    onOpenSynopsis: (() -> Unit)?,
     onToggleList: () -> Unit,
     onToggleWatched: () -> Unit,
 ) {
@@ -186,6 +193,7 @@ internal fun VueoDetailHero(
                 rightRequester = listRequester,
                 downRequester = downRequester,
                 onClick = onPlay,
+                onOpenSynopsis = onOpenSynopsis,
             )
             VueoCircleAction(
                 icon = if (state.watchlisted) Icons.Default.Bookmark else Icons.Outlined.BookmarkBorder,
@@ -304,9 +312,11 @@ private fun VueoPlayButton(
     rightRequester: FocusRequester,
     downRequester: FocusRequester?,
     onClick: () -> Unit,
+    onOpenSynopsis: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     var focused by remember { mutableStateOf(false) }
+    var firstLeftAt by remember { mutableStateOf<Long?>(null) }
     val shape = RoundedCornerShape(30.dp)
 
     Row(
@@ -318,7 +328,28 @@ private fun VueoPlayButton(
                 right = rightRequester
                 downRequester?.let { down = it }
             }
-            .onFocusChanged { focused = it.isFocused }
+            .onFocusChanged {
+                focused = it.isFocused
+                if (!focused) firstLeftAt = null
+            }
+            .onPreviewKeyEvent { event ->
+                if (onOpenSynopsis == null) return@onPreviewKeyEvent false
+                if (event.nativeKeyEvent.keyCode != KeyEvent.KEYCODE_DPAD_LEFT) {
+                    if (event.type == KeyEventType.KeyDown) firstLeftAt = null
+                    return@onPreviewKeyEvent false
+                }
+                if (event.type == KeyEventType.KeyDown && event.nativeKeyEvent.repeatCount == 0) {
+                    val now = SystemClock.uptimeMillis()
+                    val first = firstLeftAt
+                    if (first != null && now - first <= 350L) {
+                        firstLeftAt = null
+                        onOpenSynopsis()
+                    } else {
+                        firstLeftAt = now
+                    }
+                }
+                true
+            }
             .clip(shape)
             .background(
                 when {

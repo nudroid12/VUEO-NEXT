@@ -284,14 +284,19 @@ internal fun VueoPlayerSubtitleWorkspace(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(top = 24.dp, bottom = SubtitleWorkspaceBottomClearance),
+                .padding(start = 44.dp, top = 24.dp, end = 44.dp, bottom = SubtitleWorkspaceBottomClearance),
         ) {
             val status = if (refreshing) "Refreshing subtitle discovery…" else refreshMessage
-            VueoWidePanelHeader("Subtitles", playbackContext, status)
+            Column(Modifier.padding(start = 14.dp)) {
+                VueoPanelHeader("Subtitles", playbackContext)
+                if (!status.isNullOrBlank()) {
+                    Text(status, color = Color.White.copy(alpha = .56f), fontSize = 11.sp)
+                }
+            }
             Spacer(Modifier.height(12.dp))
 
             Row(
-                modifier = Modifier.fillMaxWidth().weight(1f).padding(horizontal = 44.dp),
+                modifier = Modifier.fillMaxWidth().weight(1f),
                 horizontalArrangement = Arrangement.spacedBy(0.dp),
             ) {
                 Box(

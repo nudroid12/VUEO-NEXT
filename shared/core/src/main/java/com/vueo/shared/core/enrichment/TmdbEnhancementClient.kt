@@ -747,21 +747,15 @@ object TmdbEnhancementClient {
         )
     }
 
-    /** One cached season lookup for the open Player episode panel, not one call per card. */
-    suspend fun episodeArtwork(
+    /** One cached season lookup for missing Player episode artwork and summaries. */
+    suspend fun playerSeasonMetadata(
         media: MediaItem,
         season: Int,
         apiKey: String,
-    ): Map<Pair<Int, Int>, String> = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-        if (media.type !in setOf("series", "tv") || season < 0 || apiKey.isBlank()) return@withContext emptyMap()
-        val tmdbId = resolveTmdbId(media.copy(type = "series"), apiKey) ?: return@withContext emptyMap()
-        val metadata = seasonEpisodeMetadata(tmdbId, season, apiKey)
-        kotlinx.coroutines.currentCoroutineContext().ensureActive()
-        metadata.mapNotNull { episode ->
-            com.vueo.shared.core.player.EpisodeArtworkPolicy.usable(episode.thumbnail)?.let {
-                (episode.season to episode.episode) to it
-            }
-        }.toMap()
+    ): List<TmdbEpisodeMetadata> = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        if (media.type !in setOf("series", "tv") || season < 0 || apiKey.isBlank()) return@withContext emptyList()
+        val tmdbId = resolveTmdbId(media.copy(type = "series"), apiKey) ?: return@withContext emptyList()
+        seasonEpisodeMetadata(tmdbId, season, apiKey)
     }
 
     suspend fun moreLikeThis(
@@ -1500,7 +1494,7 @@ object TmdbEnhancementClient {
         val updatedAt: Long,
     )
 
-    private data class TmdbEpisodeMetadata(
+    data class TmdbEpisodeMetadata(
         val season: Int,
         val episode: Int,
         val title: String?,

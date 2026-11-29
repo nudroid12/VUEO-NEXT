@@ -547,26 +547,38 @@ internal fun VueoPlayerEpisodesPanel(
     val artworkPlugins = remember(context) { com.vueo.shared.core.plugin.PluginStore(context) }
     val tmdbApiKey = artworkPlugins.tmdbApiKey()
     val artworkEnabled = artworkSettings.tmdbArtworkEnrichmentEnabled()
+    val metadataEnabled = artworkSettings.tmdbMetadataEnrichmentEnabled()
     var tmdbArtwork by remember(media.type, media.id, tmdbApiKey) {
+        mutableStateOf<Map<Pair<Int, Int>, String>>(emptyMap())
+    }
+    var tmdbOverviews by remember(media.type, media.id, tmdbApiKey) {
         mutableStateOf<Map<Pair<Int, Int>, String>>(emptyMap())
     }
     var attemptedSeasons by remember(media.type, media.id, tmdbApiKey) { mutableStateOf(emptySet<Int>()) }
     var failedPrimaries by remember(media.type, media.id) { mutableStateOf(emptySet<Pair<Int, Int>>()) }
-    val needsArtwork = seasonEpisodes.any {
+    val needsArtwork = artworkEnabled && seasonEpisodes.any {
         com.vueo.shared.core.player.EpisodeArtworkPolicy.usable(it.thumbnail) == null ||
             (it.season to it.episode) in failedPrimaries
     }
-    LaunchedEffect(media.type, media.id, selectedSeason, needsArtwork, tmdbApiKey, artworkEnabled) {
+    val needsOverview = metadataEnabled && seasonEpisodes.any { it.overview.isNullOrBlank() }
+    LaunchedEffect(media.type, media.id, selectedSeason, needsArtwork, needsOverview, tmdbApiKey) {
         val season = selectedSeason
-        if (!artworkEnabled || tmdbApiKey.isBlank() || !needsArtwork || season in attemptedSeasons) return@LaunchedEffect
+        if (tmdbApiKey.isBlank() || (!needsArtwork && !needsOverview) || season in attemptedSeasons) return@LaunchedEffect
         try {
-            val artwork = com.vueo.shared.core.diagnostics.PerformanceDiagnostics.measuredContext(
+            val metadata = com.vueo.shared.core.diagnostics.PerformanceDiagnostics.measuredContext(
                 kotlinx.coroutines.Dispatchers.IO, "tv_player_episode_artwork",
                 com.vueo.shared.core.diagnostics.PerformanceDiagnostics.Tab.PLAYER,
             ) {
-                com.vueo.shared.core.enrichment.TmdbEnhancementClient.episodeArtwork(media, season, tmdbApiKey)
+                com.vueo.shared.core.enrichment.TmdbEnhancementClient.playerSeasonMetadata(media, season, tmdbApiKey)
             }
-            tmdbArtwork = tmdbArtwork + artwork
+            tmdbArtwork = tmdbArtwork + metadata.mapNotNull { episode ->
+                com.vueo.shared.core.player.EpisodeArtworkPolicy.usable(episode.thumbnail)
+                    ?.let { (episode.season to episode.episode) to it }
+            }.toMap()
+            tmdbOverviews = tmdbOverviews + metadata.mapNotNull { episode ->
+                episode.overview?.takeIf { it.isNotBlank() }
+                    ?.let { (episode.season to episode.episode) to it }
+            }.toMap()
             attemptedSeasons = attemptedSeasons + season
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
@@ -655,8 +667,13 @@ internal fun VueoPlayerEpisodesPanel(
             ) {
                 Box(Modifier.fillMaxWidth().weight(1f)) {
                     VueoEpisodeList(
-                        episodes = ranges.visible,
-                        artwork = tmdbArtwork,
+                        episodes = ranges.visible.map { episode ->
+                            if (metadataEnabled && episode.overview.isNullOrBlank()) {
+                                val overview = tmdbOverviews[episode.season to episode.episode]
+                                if (overview != null) episode.copy(overview = overview) else episode
+                            } else episode
+                        },
+                        artwork = if (artworkEnabled) tmdbArtwork else emptyMap(),
                         fallbackBackground = media.background,
                         fallbackPoster = media.poster,
                         onPrimaryArtworkFailed = { failedPrimaries = failedPrimaries + it },
@@ -1012,22 +1029,15 @@ private fun VueoEpisodeRow(
         Spacer(Modifier.width(13.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             val foreground = if (selected) TvDesign.OnAccent else Color.White
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(
-                    episode.title.ifBlank { "Episode ${episode.episode}" },
-                    modifier = Modifier.weight(1f),
-                    color = foreground,
-                    fontSize = 13.sp,
-                    lineHeight = 15.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (selected) VueoPanelStatusBadge("Playing", foreground)
-            }
+            Text(
+                episode.title.ifBlank { "Episode ${episode.episode}" },
+                color = foreground,
+                fontSize = 13.sp,
+                lineHeight = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
             vueoPlayerFormatReleaseDate(episode.released)?.let {
                 Text(it, color = foreground.copy(alpha = .65f), fontSize = 10.sp)
             }
@@ -1060,6 +1070,10 @@ private fun VueoEpisodeRow(
                     )
                 }
             }
+        }
+        if (selected) {
+            Spacer(Modifier.width(8.dp))
+            VueoPanelStatusBadge("Playing", TvDesign.OnAccent)
         }
     }
 }
@@ -1186,19 +1200,3 @@ internal fun vueoPanelPlaybackContext(title: String, episode: EpisodeItem?): Str
     title + episode?.let { " · S${it.season}E${it.episode}" }.orEmpty()
 
 internal val VueoPlayerPanelWidth = 520.dp
-
-@Composable
-internal fun VueoWidePanelHeader(
-    title: String,
-    context: String,
-    status: String? = null,
-) {
-    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopEnd) {
-        Column(Modifier.width(VueoPlayerPanelWidth).padding(start = 28.dp, end = 36.dp)) {
-            VueoPanelHeader(title, context)
-            if (!status.isNullOrBlank()) {
-                Text(status, color = Color.White.copy(alpha = .56f), fontSize = 11.sp)
-            }
-        }
-    }
-}

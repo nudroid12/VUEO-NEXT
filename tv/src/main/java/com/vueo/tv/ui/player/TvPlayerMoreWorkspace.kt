@@ -93,17 +93,17 @@ internal fun VueoPlayerMoreWorkspace(
     ) {
         Column(
             modifier = Modifier
-                .fillMaxSize()
-                .padding(top = 24.dp, bottom = SubtitleWorkspaceBottomClearance),
+                .fillMaxWidth(.44f)
+                .fillMaxHeight()
+                .align(Alignment.CenterEnd)
+                .padding(top = 24.dp, end = 44.dp, bottom = SubtitleWorkspaceBottomClearance),
         ) {
-            VueoWidePanelHeader("More", playbackContext)
+            VueoPanelHeader("More", playbackContext, Modifier.padding(start = 16.dp))
             Spacer(Modifier.height(12.dp))
 
             Column(
                 modifier = Modifier
-                    .fillMaxWidth(.44f)
-                    .align(Alignment.End)
-                    .padding(end = 44.dp)
+                    .fillMaxWidth()
                     .weight(1f)
                     .clip(PanelShape)
                     .background(cardBackground)
