@@ -28,12 +28,10 @@ enum class AddonCategory(
 }
 
 fun ExtensionDescriptor.primaryAddonCategory(): AddonCategory {
-    // One canonical category per addon. Stream capability wins even when the
-    // same addon also exposes catalogs/meta/subtitles, matching the TV behavior.
     return when {
         "stream" in resources -> AddonCategory.STREAMS
-        "subtitles" in resources -> AddonCategory.SUBTITLES
         "catalog" in resources || "meta" in resources -> AddonCategory.CATALOG_METADATA
+        "subtitles" in resources -> AddonCategory.SUBTITLES
         else -> AddonCategory.OTHER
     }
 }

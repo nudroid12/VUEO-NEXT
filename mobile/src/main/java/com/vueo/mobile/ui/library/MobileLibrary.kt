@@ -1,15 +1,5 @@
 package com.vueo.mobile.ui
 
-import com.vueo.shared.core.storage.LibrarySort
-
-import com.vueo.shared.core.storage.LibraryTypeFilter
-
-import com.vueo.shared.core.storage.LibraryFilterPolicy
-
-import com.vueo.shared.core.storage.LibraryFilterStore
-
-import com.vueo.shared.core.storage.LibraryFilters
-
 import android.app.Activity
 import android.net.Uri
 import android.content.Context
@@ -315,42 +305,10 @@ internal fun LibraryScreen(
         loading = false
     }
 
-    val filterStore = remember(context, activeProfile.id) { LibraryFilterStore(context, activeProfile.id) }
-    var savedFilters by remember(filterStore) { mutableStateOf(filterStore.read(false)) }
-    var historyFilters by remember(filterStore) { mutableStateOf(filterStore.read(true)) }
-    var filterDialog by remember(activeProfile.id) { mutableStateOf<String?>(null) }
-    val filters = if (historySelected) historyFilters else savedFilters
-    val unfiltered = remember(historySelected, history, favorites) { if (historySelected) history.map { it.media } else favorites }
-    val watchlist = remember(unfiltered, filters) { LibraryFilterPolicy.apply(unfiltered, filters.type, filters.sort) }
-
-    fun changeFilters(next: LibraryFilters) {
-        if (historySelected) historyFilters = next else savedFilters = next
-        filterStore.save(historySelected, next)
-        filterDialog = null
+    val watchlist = remember(historySelected, history, favorites) {
+        if (historySelected) history.map { it.media } else favorites
     }
 
-    filterDialog?.let { field ->
-        AlertDialog(onDismissRequest = { filterDialog = null },
-            title = { Text(if (field == "type") "Content type" else "Sort by") },
-            text = {
-                Column {
-                    if (field == "type") {
-                        LibraryTypeFilter.entries.forEach { option ->
-                            TextButton(onClick = { changeFilters(filters.copy(type = option)) }, modifier = Modifier.fillMaxWidth()) {
-                                Text(option.label + if (option == filters.type) "  ✓" else "")
-                            }
-                        }
-                    } else {
-                        LibrarySort.entries.forEach { option ->
-                            TextButton(onClick = { changeFilters(filters.copy(sort = option)) }, modifier = Modifier.fillMaxWidth()) {
-                                Text(option.label(historySelected) + if (option == filters.sort) "  ✓" else "")
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = { TextButton(onClick = { filterDialog = null }) { Text("Cancel") } })
-    }
     val historyCaptions = remember(history) {
         history.associate { "${it.media.type}:${it.media.id}" to LibraryHistoryPresentation.caption(it) }
     }
@@ -389,7 +347,7 @@ internal fun LibraryScreen(
         historyAction = media
     }
     val listState = rememberLazyListState()
-    LaunchedEffect(historySelected, filters) { listState.scrollToItem(0) }
+    LaunchedEffect(historySelected) { listState.scrollToItem(0) }
     val libraryUiPreferences =
         remember {
             context.getSharedPreferences(
@@ -407,6 +365,7 @@ internal fun LibraryScreen(
         )
     }
 
+    val horizontalPadding = 20.dp
     LazyColumn(
         state = listState,
         modifier =
@@ -432,8 +391,8 @@ internal fun LibraryScreen(
             Column(
                 modifier =
                     Modifier.padding(
-                        start = 20.dp,
-                        end = 20.dp,
+                        start = horizontalPadding,
+                        end = horizontalPadding,
                         top = 24.dp,
                         bottom = 2.dp,
                     ),
@@ -476,26 +435,25 @@ internal fun LibraryScreen(
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     listOf("Watchlist", "History").forEachIndexed { index, label ->
                         val selected = historySelected == (index == 1)
-                        TextButton(onClick = { historySelected = index == 1 }) {
+                        TextButton(
+                            onClick = { historySelected = index == 1 },
+                            contentPadding = PaddingValues(0.dp),
+                        ) {
                             Text(label, color = if (selected) VueoPalette.Accent else VueoPalette.Muted,
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
                         }
                     }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = { filterDialog = "type" }) { Text("Type: ${filters.type.label} ⌄") }
-                    TextButton(onClick = { filterDialog = "sort" }) { Text("${filters.sort.label(historySelected)} ⌄") }
                 }
             }
         }
 
         if (watchlist.isEmpty() && loading) {
             item(key = "library-loading") {
-                LinearProgressIndicator(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp))
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth().padding(horizontal = horizontalPadding))
             }
         } else if (watchlist.isEmpty() && loadFailed) {
             item(key = "library-load-failed") {
-                Column(modifier = Modifier.padding(horizontal = 20.dp)) {
+                Column(modifier = Modifier.padding(horizontal = horizontalPadding)) {
                     LibraryEmptyCard(
                         title = if (historySelected) "Couldn't load History" else "Couldn't load Watchlist",
                         body = "Try loading your library again.",
@@ -510,14 +468,14 @@ internal fun LibraryScreen(
                 Box(
                     modifier =
                         Modifier.padding(
-                            horizontal = 20.dp
+                            horizontal = horizontalPadding
                         )
                 ) {
                     LibraryEmptyCard(
                         title =
-                            if (unfiltered.isNotEmpty()) "No matching titles" else if (historySelected) "No watch history yet" else "Your library is empty",
+                            if (historySelected) "No watch history yet" else "Your library is empty",
                         body =
-                            if (unfiltered.isNotEmpty()) "Change the type filter to see more titles." else if (historySelected) "Titles you watch will appear here." else "Titles added to Watchlist will appear here.",
+                            if (historySelected) "Titles you watch will appear here." else "Titles added to Watchlist will appear here.",
                     )
                 }
             }
@@ -537,7 +495,7 @@ internal fun LibraryScreen(
                                 Modifier
                                     .fillMaxWidth()
                                     .padding(
-                                        horizontal = 20.dp
+                                        horizontal = horizontalPadding
                                     ),
                             horizontalArrangement =
                                 Arrangement.spacedBy(
@@ -594,7 +552,7 @@ internal fun LibraryScreen(
                 Box(
                     modifier =
                         Modifier.padding(
-                            horizontal = 20.dp
+                            horizontal = horizontalPadding
                         )
                 ) {
                     LibrarySavedListRow(

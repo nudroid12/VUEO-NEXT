@@ -755,7 +755,7 @@ internal fun SearchScreen(
                         Modifier
                             .fillMaxWidth()
                             .heightIn(
-                                min = 64.dp
+                                min = 56.dp
                             ),
                     placeholder = {
                         Text(
@@ -764,10 +764,12 @@ internal fun SearchScreen(
                                     searchMode ==
                                     SearchMode.ACTOR
                                 ) {
-                                    "Search actor name..."
+                                    "Search actor…"
                                 } else {
-                                    "Search title or title + year…"
+                                    "Title or title + year"
                                 },
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                             color =
                                 VueoPalette.Muted,
                         )
