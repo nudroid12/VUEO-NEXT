@@ -1,6 +1,5 @@
 package com.vueo.tv.home
 
-import com.vueo.tv.ui.motion.TvCatalogRevealSpec
 import com.vueo.tv.ui.motion.TvCatalogMotion
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.platform.LocalContext
@@ -261,8 +260,10 @@ internal fun TvModernHomeRows(
 
     val density = LocalDensity.current
     val suspendVerticalAlignment by rememberUpdatedState(routeReturnPending || fastVerticalScrolling)
-    val verticalBringIntoViewSpec = remember(density, verticalState) {
-        TvCatalogRevealSpec(insetPx = with(density) { TvCatalogMotion.verticalInset.toPx() }) { distance ->
+    val parentReveal = LocalBringIntoViewSpec.current
+    val verticalBringIntoViewSpec = remember(density, parentReveal, verticalState) {
+        val topInset = with(density) { TvCatalogMotion.verticalInset.toPx() }
+        TvCatalogMotion.verticalReveal(topInset, parentReveal) { distance ->
             suspendVerticalAlignment || (distance < 0f && !verticalState.canScrollBackward)
         }
     }
@@ -719,7 +720,7 @@ private fun TvModernHomeRow(
 
     val isContinueWatching = row.kind == TvHomeRowKind.CONTINUE_WATCHING
     val horizontalBringIntoViewSpec = remember {
-        TvCatalogRevealSpec { suppressRouteBringIntoView }
+        TvCatalogMotion.horizontalReveal { suppressRouteBringIntoView }
     }
 
     val context = LocalContext.current.applicationContext

@@ -1,6 +1,6 @@
 package com.vueo.tv.detail
 
-import com.vueo.tv.ui.motion.TvCatalogRevealSpec
+import com.vueo.tv.ui.motion.TvCatalogMotion
 import com.vueo.tv.ui.theme.TvTabMarkerHost
 import com.vueo.tv.ui.theme.tvTabMarker
 
@@ -429,7 +429,7 @@ private fun VueoRelatedRow(
     val density = androidx.compose.ui.platform.LocalDensity.current
     val paintInset = 4.dp
     val horizontalReveal = remember(layoutDirection, density) {
-        TvCatalogRevealSpec(
+        TvCatalogMotion.horizontalReveal(
             insetPx = with(density) { paintInset.toPx() },
             reversed = layoutDirection == LayoutDirection.Rtl,
         )

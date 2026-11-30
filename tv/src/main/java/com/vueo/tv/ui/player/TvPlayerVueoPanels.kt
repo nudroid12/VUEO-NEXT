@@ -1,5 +1,6 @@
 package com.vueo.tv.player
 
+import com.vueo.tv.ui.motion.TvCatalogVerticalScroll
 import android.view.KeyEvent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -349,23 +350,25 @@ internal fun VueoOptionList(
         Text("Nothing available for this stream.", color = Color.White.copy(alpha = .52f), fontSize = 12.sp)
         return
     }
-    LazyColumn(
-        state = state,
-        modifier = Modifier.fillMaxHeight(maxHeightFraction),
-        verticalArrangement = Arrangement.spacedBy(7.dp),
-    ) {
-        itemsIndexed(options, key = { _, option -> option.key }) { index, option ->
-            VueoOptionRow(
-                option = option,
-                requester = requesterFor(index),
-                topRequester = topRequester,
-                blockUp = index == firstEnabledIndex,
-                blockDown = index == lastEnabledIndex,
-                sourceRows = sourceRows,
-                onInteraction = onInteraction,
-                onFocused = { onFocused(option) },
-            ) {
-                onSelected(option)
+    TvCatalogVerticalScroll {
+        LazyColumn(
+            state = state,
+            modifier = Modifier.fillMaxHeight(maxHeightFraction),
+            verticalArrangement = Arrangement.spacedBy(7.dp),
+        ) {
+            itemsIndexed(options, key = { _, option -> option.key }) { index, option ->
+                VueoOptionRow(
+                    option = option,
+                    requester = requesterFor(index),
+                    topRequester = topRequester,
+                    blockUp = index == firstEnabledIndex,
+                    blockDown = index == lastEnabledIndex,
+                    sourceRows = sourceRows,
+                    onInteraction = onInteraction,
+                    onFocused = { onFocused(option) },
+                ) {
+                    onSelected(option)
+                }
             }
         }
     }
@@ -820,33 +823,35 @@ private fun VueoEpisodeList(
         }
     }
 
-    LazyColumn(
-        state = state,
-        modifier = Modifier.fillMaxHeight(),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-        contentPadding = PaddingValues(bottom = 12.dp),
-    ) {
-        itemsIndexed(episodes, key = { _, episode -> episode.id }) { index, episode ->
-            val selected = currentEpisode?.let {
-                it.id == episode.id ||
-                    (it.season == episode.season && it.episode == episode.episode)
-            } == true
-            VueoEpisodeRow(
-                episode = episode,
-                alternateThumbnail = artwork[episode.season to episode.episode],
-                fallbackBackground = fallbackBackground,
-                fallbackPoster = fallbackPoster,
-                onPrimaryArtworkFailed = { onPrimaryArtworkFailed(episode.season to episode.episode) },
-                selected = selected,
-                watched = (episode.season to episode.episode) in watchedEpisodeKeys,
-                progress = episodeProgress[episode.season to episode.episode],
-                requester = requesters[index],
-                topRequester = topRequester,
-                blockUp = index == 0,
-                blockDown = index == episodes.lastIndex,
-                onInteraction = onInteraction,
-                onSelected = { onSelected(episode) },
-            )
+    TvCatalogVerticalScroll {
+        LazyColumn(
+            state = state,
+            modifier = Modifier.fillMaxHeight(),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = PaddingValues(bottom = 12.dp),
+        ) {
+            itemsIndexed(episodes, key = { _, episode -> episode.id }) { index, episode ->
+                val selected = currentEpisode?.let {
+                    it.id == episode.id ||
+                        (it.season == episode.season && it.episode == episode.episode)
+                } == true
+                VueoEpisodeRow(
+                    episode = episode,
+                    alternateThumbnail = artwork[episode.season to episode.episode],
+                    fallbackBackground = fallbackBackground,
+                    fallbackPoster = fallbackPoster,
+                    onPrimaryArtworkFailed = { onPrimaryArtworkFailed(episode.season to episode.episode) },
+                    selected = selected,
+                    watched = (episode.season to episode.episode) in watchedEpisodeKeys,
+                    progress = episodeProgress[episode.season to episode.episode],
+                    requester = requesters[index],
+                    topRequester = topRequester,
+                    blockUp = index == 0,
+                    blockDown = index == episodes.lastIndex,
+                    onInteraction = onInteraction,
+                    onSelected = { onSelected(episode) },
+                )
+            }
         }
     }
 }

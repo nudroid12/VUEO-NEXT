@@ -102,8 +102,9 @@ internal fun TvDetailPresentation(
         }
     }
     val detailInsetPx = with(LocalDensity.current) { TvCatalogMotion.verticalInset.toPx() }
-    val detailBringIntoView = remember(mediaKey, detailInsetPx) {
-        TvCatalogRevealSpec(insetPx = detailInsetPx) { movingBetweenSections || heroFocused }
+    val parentReveal = LocalBringIntoViewSpec.current
+    val detailBringIntoView = remember(mediaKey, detailInsetPx, parentReveal) {
+        TvCatalogMotion.verticalReveal(detailInsetPx, parentReveal) { movingBetweenSections || heroFocused }
     }
 
     val playRequester = remember(mediaKey) { FocusRequester() }

@@ -1,49 +1,80 @@
 package com.vueo.tv.ui.motion
 
+import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.ProvidedValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import kotlin.math.abs
 
-/** Shared focus-scroll settings, based on the Home Catalog. */
+/** Home Catalog's original focus-scroll rules, shared by other TV screens. */
+@OptIn(ExperimentalFoundationApi::class)
 internal object TvCatalogMotion {
     val verticalInset = 40.dp
     const val heldScrollVelocityDpPerSecond = 3200f
     const val heldScrollEndTimeoutMs = 160L
+    private val horizontalSpring = spring<Float>(dampingRatio = 0.95f, stiffness = 180f)
 
-    private val scrollSpring = spring<Float>(dampingRatio = .95f, stiffness = 180f)
+    fun scrollAnimation(): FiniteAnimationSpec<Float> = horizontalSpring
 
-    fun scrollAnimation(): FiniteAnimationSpec<Float> =
-        tvTunedSpec(TvMotionGroup.FOCUS, true, scrollSpring)
-}
+    @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
+    fun horizontalReveal(
+        insetPx: Float = 0f,
+        reversed: Boolean = false,
+        blockScroll: () -> Boolean = { false },
+    ): BringIntoViewSpec =
+        object : BringIntoViewSpec {
+            override val scrollAnimationSpec: AnimationSpec<Float> = horizontalSpring
 
-/** Compose owns automatic reveal timing. This policy shares its destination. */
-@OptIn(ExperimentalFoundationApi::class)
-internal class TvCatalogRevealSpec(
-    private val insetPx: Float = 0f,
-    private val reversed: Boolean = false,
-    private val blockScroll: (distance: Float) -> Boolean = { false },
-) : BringIntoViewSpec {
-    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
-        if (containerSize <= 0f || size <= 0f) return 0f
-        val distance = if (size > containerSize) {
-            when {
-                offset > 0f -> offset
-                offset + size < containerSize -> offset + size - containerSize
-                else -> 0f
+            override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
+                if (blockScroll()) return 0f
+                val target = insetPx
+                return if (reversed) offset + size - (containerSize - target) else offset - target
             }
-        } else {
-            val inset = insetPx.coerceIn(0f, containerSize - size)
-            if (reversed) offset + size - (containerSize - inset) else offset - inset
         }
-        return if (kotlin.math.abs(distance) < 1f || blockScroll(distance)) 0f else distance
-    }
+
+    @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
+    fun verticalReveal(
+        topInsetPx: Float,
+        parentReveal: BringIntoViewSpec,
+        blockScroll: (Float) -> Boolean = { false },
+    ): BringIntoViewSpec =
+        object : BringIntoViewSpec {
+            override val scrollAnimationSpec = parentReveal.scrollAnimationSpec
+
+            override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
+                val distance = offset - topInsetPx
+                return if (abs(distance) < 1f || blockScroll(distance)) 0f else distance
+            }
+        }
 }
 
+@Composable
 @OptIn(ExperimentalFoundationApi::class)
-private val catalogReveal = TvCatalogRevealSpec()
+@Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
+internal fun tvCatalogFocusScroll(): ProvidedValue<BringIntoViewSpec> {
+    val parent = LocalBringIntoViewSpec.current
+    val reveal = remember(parent) {
+        val leading = TvCatalogMotion.horizontalReveal()
+        object : BringIntoViewSpec by leading {
+            override val scrollAnimationSpec = parent.scrollAnimationSpec
+        }
+    }
+    return LocalBringIntoViewSpec provides reveal
+}
 
+@Composable
 @OptIn(ExperimentalFoundationApi::class)
-internal fun tvCatalogFocusScroll() = LocalBringIntoViewSpec provides catalogReveal
+internal fun TvCatalogVerticalScroll(content: @Composable () -> Unit) {
+    val parent = LocalBringIntoViewSpec.current
+    val topInset = with(LocalDensity.current) { TvCatalogMotion.verticalInset.toPx() }
+    val reveal = remember(parent, topInset) { TvCatalogMotion.verticalReveal(topInset, parent) }
+    CompositionLocalProvider(LocalBringIntoViewSpec provides reveal, content = content)
+}
