@@ -208,7 +208,6 @@ import com.vueo.shared.core.source.SourceDiscoveryEngine
 import com.vueo.shared.core.source.SourceDiscoveryRequest
 import com.vueo.mobile.core.dna.UserDnaEngine
 import com.vueo.mobile.core.dna.UserDnaPreferences
-import com.vueo.mobile.core.model.CatalogRow
 import com.vueo.mobile.BuildConfig
 import com.vueo.mobile.R
 import com.vueo.mobile.core.storage.PlaybackStore
@@ -329,14 +328,13 @@ internal fun SearchScreen(
         mutableStateOf<Triple<String, SearchMode, Int>?>(null)
     }
 
-    var discoverRows by remember {
-        mutableStateOf(
-            CatalogDiscoveryCache
-                .home(
-                    allowStale = true
-                )
-                .orEmpty()
-        )
+    val addonStore = remember(context) { AddonStore(context.applicationContext) }
+    val disabledCatalogKeys = remember(addonStore, contentVersion) { addonStore.disabledCatalogKeys() }
+    var cachedDiscoverRows by remember {
+        mutableStateOf(CatalogDiscoveryCache.home(allowStale = true).orEmpty())
+    }
+    val discoverRows = remember(cachedDiscoverRows, disabledCatalogKeys) {
+        cachedDiscoverRows.filterNot { it.id in disabledCatalogKeys }
     }
 
     var searching by remember(profileScope) {
@@ -367,62 +365,35 @@ internal fun SearchScreen(
         mutableStateOf(false)
     }
 
-    LaunchedEffect(
-        contentVersion,
-        booting,
-        profileScope,
-    ) {
-        CatalogDiscoveryCache
-            .home(
-                allowStale = true
-            )
-            ?.takeIf {
-                it.isNotEmpty()
-            }
-            ?.let {
-                discoverRows = it
-            }
+    LaunchedEffect(contentVersion, booting, profileScope) {
+        CatalogDiscoveryCache.home(allowStale = true)
+            ?.takeIf { it.isNotEmpty() }
+            ?.let { cachedDiscoverRows = it }
 
-        if (
-            booting ||
-            discoverRows.isNotEmpty()
-        ) {
+        if (booting || cachedDiscoverRows.any { it.id !in disabledCatalogKeys }) {
             discovering = false
             return@LaunchedEffect
         }
 
         discovering = true
-
-        runCatching {
-            engine.loadCatalogRows(
+        try {
+            val fresh = engine.loadCatalogRows(
                 forceRefresh = false,
+                disabledCatalogKeys = disabledCatalogKeys,
+                updateHomeCache = disabledCatalogKeys.isEmpty(),
             )
-        }.onSuccess {
-            fresh ->
             if (fresh.isNotEmpty()) {
-                discoverRows = fresh
-
-                if (com.vueo.mobile.core.storage.ProfileStore(context.applicationContext).kidsAgeLimit() == null) {
-                CatalogDiscoveryCache
-                    .persistHome(
-                        context =
-                            context
-                                .applicationContext,
-                        rows = fresh,
-                    )
+                cachedDiscoverRows = fresh
+                if (disabledCatalogKeys.isEmpty() && profileStore.kidsAgeLimit() == null) {
+                    CatalogDiscoveryCache.persistHome(context.applicationContext, rows = fresh)
+                }
             }
-            }
-        }.onFailure { error ->
+        } catch (error: Exception) {
             if (error is CancellationException) throw error
-            discoverRows =
-                CatalogDiscoveryCache
-                    .home(
-                        allowStale = true
-                    )
-                    .orEmpty()
+            cachedDiscoverRows = CatalogDiscoveryCache.home(allowStale = true).orEmpty()
+        } finally {
+            discovering = false
         }
-
-        discovering = false
     }
 
     LaunchedEffect(
