@@ -107,6 +107,7 @@ internal fun VueoDetailSeasonTabs(
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         TvFocusLazyRow(
+            showFixedFrame = false,
             state = listState,
             modifier = Modifier
                 .fillMaxWidth()
@@ -270,6 +271,7 @@ private fun VueoDetailEpisodeCards(
                 .clipToBounds(),
         ) {
             TvFocusLazyRow(
+                showFixedFrame = false,
                 state = listState,
                 modifier = Modifier
                     .fillMaxWidth()

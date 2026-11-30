@@ -88,13 +88,16 @@ internal fun TvFocusLazyRow(
     contentPadding: PaddingValues = PaddingValues(0.dp),
     horizontalArrangement: Arrangement.Horizontal = Arrangement.Start,
     focusInset: Dp = 0.dp,
+    showFixedFrame: Boolean = true,
+    blockFocusReveal: () -> Boolean = { false },
     content: LazyListScope.() -> Unit,
 ) {
-    val fixed = tvFixedRowFocus()
+    val fixed = showFixedFrame && tvFixedRowFocus()
     val direction = LocalLayoutDirection.current
     val reveal = tvRowHorizontalReveal(
         insetPx = with(LocalDensity.current) { focusInset.toPx() },
         reversed = direction == LayoutDirection.Rtl,
+        blockScroll = blockFocusReveal,
     )
     val focus = remember(state, fixed) { LazyFocusFrameState() }
     val frame = if (fixed) Modifier.tvCatalogFocusFrame(state, { focus.key }, true, focusInset) else Modifier

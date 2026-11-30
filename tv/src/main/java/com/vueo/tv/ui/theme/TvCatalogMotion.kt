@@ -12,6 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ProvidedValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import kotlin.math.abs
@@ -70,8 +71,15 @@ internal fun tvRowFocusScale(scale: Float): Float =
 
 @Composable
 @OptIn(ExperimentalFoundationApi::class)
-internal fun tvRowHorizontalReveal(insetPx: Float = 0f, reversed: Boolean = false): BringIntoViewSpec {
-    return remember(insetPx, reversed) { TvCatalogMotion.horizontalReveal(insetPx, reversed) }
+internal fun tvRowHorizontalReveal(
+    insetPx: Float = 0f,
+    reversed: Boolean = false,
+    blockScroll: () -> Boolean = { false },
+): BringIntoViewSpec {
+    val currentBlock = rememberUpdatedState(blockScroll)
+    return remember(insetPx, reversed) {
+        TvCatalogMotion.horizontalReveal(insetPx, reversed) { currentBlock.value() }
+    }
 }
 
 @Composable

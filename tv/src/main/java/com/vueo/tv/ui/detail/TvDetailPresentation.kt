@@ -110,7 +110,7 @@ internal fun TvDetailPresentation(
         val reveal = if (fixed) TvCatalogMotion.verticalReveal(detailInsetPx, parentReveal) else parentReveal
         object : BringIntoViewSpec by reveal {
             override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float =
-                if (movingBetweenSections || heroFocused) 0f
+                if (movingBetweenSections || heroFocused || size <= 0f) 0f
                 else reveal.calculateScrollDistance(offset, size, containerSize)
         }
     }

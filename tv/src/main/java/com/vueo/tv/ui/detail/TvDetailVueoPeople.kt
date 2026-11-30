@@ -19,6 +19,9 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.first
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
@@ -283,6 +286,9 @@ private fun VueoCastRow(
     upRequester: FocusRequester,
     downRequester: FocusRequester?,
     listState: LazyListState = rememberLazyListState(),
+    requesterForIndex: ((Int) -> FocusRequester)? = null,
+    onCardFocused: (Int) -> Unit = {},
+    blockFocusReveal: () -> Boolean = { false },
     onOpen: (MediaPerson) -> Unit,
 ) {
     val visible = remember(cast) { cast.take(20) }
@@ -291,7 +297,9 @@ private fun VueoCastRow(
     }
 
     TvFocusLazyRow(
+        showFixedFrame = false,
         state = listState,
+        blockFocusReveal = blockFocusReveal,
         modifier = Modifier
             .fillMaxWidth()
             .focusRestorer { sectionRequester }
@@ -302,7 +310,8 @@ private fun VueoCastRow(
         itemsIndexed(visible, key = { index, person -> "$index:${person.name}:${person.character.orEmpty()}" }) { index, person ->
             VueoCastMember(
                 person = person,
-                requester = requesters.getValue(index),
+                requester = requesterForIndex?.invoke(index) ?: requesters.getValue(index),
+                onFocused = { onCardFocused(index) },
                 upRequester = upRequester,
                 downRequester = downRequester,
                 onOpen = { onOpen(person) },
@@ -318,6 +327,7 @@ private fun VueoCastMember(
     upRequester: FocusRequester,
     downRequester: FocusRequester?,
     onOpen: () -> Unit,
+    onFocused: () -> Unit,
 ) {
     var focused by remember(person.name, person.character) { mutableStateOf(false) }
     val role = person.character?.takeIf(String::isNotBlank)
@@ -330,7 +340,10 @@ private fun VueoCastMember(
                 up = upRequester
                 downRequester?.let { down = it }
             }
-            .onFocusChanged { focused = it.isFocused }
+            .onFocusChanged {
+                focused = it.isFocused
+                if (it.isFocused) onFocused()
+            }
             .clickable(onClick = onOpen)
             .focusable(),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -426,6 +439,7 @@ private fun VueoRelatedRow(
         .padding(start = VueoDetailHorizontalPadding - paintInset)
         .clipToBounds()) {
         TvFocusLazyRow(
+            showFixedFrame = false,
             focusInset = paintInset,
             modifier = Modifier
                 .fillMaxWidth()
@@ -643,6 +657,7 @@ internal fun VueoDetailCompanies(
     ) {
         VueoDetailSectionTitle(title)
         TvFocusLazyRow(
+            showFixedFrame = false,
             modifier = Modifier.fillMaxWidth(),
             contentPadding = PaddingValues(horizontal = VueoDetailHorizontalPadding, vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -665,6 +680,7 @@ private fun VueoCompanyCard(
     company: MediaCompany,
     onOpen: () -> Unit,
     modifier: Modifier = Modifier,
+    onFocused: () -> Unit = {},
 ) {
     var focused by remember(company.name) { mutableStateOf(false) }
     val scale by animateFloatAsState(
@@ -681,7 +697,10 @@ private fun VueoCompanyCard(
                 scaleX = scale
                 scaleY = scale
             }
-            .onFocusChanged { focused = it.isFocused }
+            .onFocusChanged {
+                focused = it.isFocused
+                if (it.isFocused) onFocused()
+            }
             .clickable(onClick = onOpen)
             .focusable()
             .clip(RoundedCornerShape(8.dp))
@@ -754,6 +773,21 @@ internal fun VueoDetailCastCompanyTabs(
     val contentRequesters = remember(mediaKey) {
         VueoCompanyTab.entries.associateWith { FocusRequester() }
     }
+    val cardRequesters = remember(mediaKey) {
+        VueoCompanyTab.entries.associateWith { mutableMapOf<Int, FocusRequester>() }
+    }
+    val lastFocusedKeys = remember(mediaKey) { mutableStateMapOf<VueoCompanyTab, String>() }
+    val cardKeys = remember(cast, production, networks) {
+        mapOf(
+            VueoCompanyTab.CAST to cast.take(20).map { "${it.name}:${it.character.orEmpty()}" },
+            VueoCompanyTab.PRODUCTION to production.take(14).map { "${it.tmdbId}:${it.name}" },
+            VueoCompanyTab.NETWORK to networks.take(14).map { "${it.tmdbId}:${it.name}" },
+        )
+    }
+    fun requesterForCard(tab: VueoCompanyTab, index: Int): FocusRequester =
+        if (index == 0) contentRequesters.getValue(tab)
+        else cardRequesters.getValue(tab).getOrPut(index) { FocusRequester() }
+
     // Keep each tab's row state accessible before entering its lazy content.
     val castListState = rememberLazyListState()
     val productionListState = rememberLazyListState()
@@ -761,6 +795,8 @@ internal fun VueoDetailCastCompanyTabs(
     val focusScope = rememberCoroutineScope()
     var enterContentJob by remember(mediaKey) { mutableStateOf<Job?>(null) }
     var sectionFocused by remember(mediaKey) { mutableStateOf(false) }
+    var centeredForVisit by remember(mediaKey) { mutableStateOf(false) }
+    var blockContentReveal by remember(mediaKey) { mutableStateOf(false) }
     var contentTop by remember(mediaKey) { mutableStateOf(0f) }
     var contentHeight by remember(mediaKey) { mutableStateOf(0f) }
     val relocationBoundary = remember(mediaKey) {
@@ -769,8 +805,19 @@ internal fun VueoDetailCastCompanyTabs(
             override suspend fun bringChildIntoView(localRect: () -> Rect?) { }
         }
     }
-    LaunchedEffect(sectionFocused, contentTop, contentHeight) {
-        if (sectionFocused && contentHeight > 0f) onCenterContent(contentTop, contentHeight)
+    LaunchedEffect(sectionFocused) {
+        if (!sectionFocused) {
+            withFrameNanos { }
+            if (!sectionFocused) {
+                enterContentJob?.cancel()
+                centeredForVisit = false
+                blockContentReveal = false
+            }
+        } else if (!centeredForVisit) {
+            val (top, height) = snapshotFlow { contentTop to contentHeight }.first { it.second > 0f }
+            centeredForVisit = true
+            onCenterContent(top, height)
+        }
     }
     Column(
         modifier = Modifier.fillMaxWidth()
@@ -805,26 +852,35 @@ TvTabMarkerHost {
                         .onPreviewKeyEvent { event ->
                             when (event.key) {
                                 Key.DirectionDown -> {
-                                    if (event.type == KeyEventType.KeyDown) {
-                                        enterContentJob?.cancel()
+                                    if (event.type == KeyEventType.KeyDown && enterContentJob?.isActive != true) {
                                         val contentTab = active
                                         enterContentJob = focusScope.launch {
-                                            // Let the selected tab compose before scrolling its row.
-                                            withFrameNanos { }
                                             val rowState = when (contentTab) {
                                                 VueoCompanyTab.CAST -> castListState
                                                 VueoCompanyTab.PRODUCTION -> productionListState
                                                 VueoCompanyTab.NETWORK -> networkListState
                                             }
-                                            rowState.scrollToItem(0)
-                                            // Scroll may materialize the previously offscreen first card.
+                                            val keys = cardKeys.getValue(contentTab)
+                                            val targetIndex = lastFocusedKeys[contentTab]?.let(keys::indexOf)?.coerceAtLeast(0) ?: 0
+                                            val layout = rowState.layoutInfo
+                                            val visible = layout.visibleItemsInfo.any { item ->
+                                                item.index == targetIndex &&
+                                                    item.offset >= layout.viewportStartOffset &&
+                                                    item.offset + item.size <= layout.viewportEndOffset
+                                            }
+                                            if (!visible) rowState.animateScrollToItem(targetIndex)
+                                            blockContentReveal = true
                                             repeat(3) {
-                                                withFrameNanos { }
-                                                if (!focused || (selected.takeIf { it in available } ?: available.first()) != contentTab) return@launch
-                                                if (runCatching { contentRequesters.getValue(contentTab).requestFocus() }.getOrDefault(false)) {
+                                                if (!focused || (selected.takeIf { it in available } ?: available.first()) != contentTab) {
+                                                    blockContentReveal = false
                                                     return@launch
                                                 }
+                                                if (runCatching { requesterForCard(contentTab, targetIndex).requestFocus() }.getOrDefault(false)) {
+                                                    return@launch
+                                                }
+                                                withFrameNanos { }
                                             }
+                                            blockContentReveal = false
                                         }
                                     }
                                     true
@@ -839,8 +895,16 @@ TvTabMarkerHost {
                                 else -> false
                             }
                         }
-                        .onFocusChanged { focused = it.isFocused }
-                        .clickable { selected = tab }
+                        .onFocusChanged {
+                            focused = it.isFocused
+                            if (it.isFocused) blockContentReveal = false
+                            else if (!blockContentReveal) enterContentJob?.cancel()
+                        }
+                        .clickable {
+                            enterContentJob?.cancel()
+                            blockContentReveal = false
+                            selected = tab
+                        }
                         .padding(vertical = 4.dp),
                 )
                 if (index < available.lastIndex) {
@@ -856,6 +920,7 @@ TvTabMarkerHost {
                     contentTop = coordinates.positionInParent().y
                     contentHeight = coordinates.size.height.toFloat()
                 }.onPreviewKeyEvent { event ->
+                if (event.key == Key.DirectionLeft || event.key == Key.DirectionRight) blockContentReveal = false
                 if (event.key != Key.DirectionDown || onMoveDown == null) false
                 else {
                     if (event.type == KeyEventType.KeyDown) onMoveDown()
@@ -871,16 +936,18 @@ TvTabMarkerHost {
                     upRequester = tabRequesters.getValue(active),
                     downRequester = downRequester,
                     listState = castListState,
+                    requesterForIndex = { requesterForCard(active, it) },
+                    onCardFocused = { index -> lastFocusedKeys[active] = cardKeys.getValue(active)[index] },
+                    blockFocusReveal = { blockContentReveal },
                     onOpen = onOpenCast,
                 )
                 VueoCompanyTab.PRODUCTION, VueoCompanyTab.NETWORK -> {
                     val companies = if (active == VueoCompanyTab.PRODUCTION) production else networks
                     val firstRequester = contentRequesters.getValue(active)
-                    val requesters = remember(mediaKey, active, companies, firstRequester) {
-                        companies.take(14).indices.map { if (it == 0) firstRequester else FocusRequester() }
-                    }
                     TvFocusLazyRow(
+                        showFixedFrame = false,
                         state = if (active == VueoCompanyTab.PRODUCTION) productionListState else networkListState,
+                        blockFocusReveal = { blockContentReveal },
                         modifier = Modifier.fillMaxWidth().focusRestorer { firstRequester }.focusGroup(),
                         contentPadding = PaddingValues(horizontal = VueoDetailHorizontalPadding, vertical = 6.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -889,7 +956,8 @@ TvTabMarkerHost {
                             VueoCompanyCard(
                                 company = company,
                                 onOpen = { onOpenCompany(company, active == VueoCompanyTab.NETWORK) },
-                                modifier = Modifier.focusRequester(requesters[index]).focusProperties {
+                                onFocused = { lastFocusedKeys[active] = cardKeys.getValue(active)[index] },
+                                modifier = Modifier.focusRequester(requesterForCard(active, index)).focusProperties {
                                     up = tabRequesters.getValue(active)
                                     down = downRequester ?: FocusRequester.Cancel
                                 },
