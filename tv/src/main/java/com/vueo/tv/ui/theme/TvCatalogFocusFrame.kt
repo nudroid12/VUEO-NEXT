@@ -24,48 +24,25 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 
-/** Draws the Home focus frame at the position where the focused item will settle. */
+/** Fixed mode keeps the frame at the leading edge while the posters scroll under it. */
 internal fun Modifier.tvCatalogFocusFrame(
-    state: LazyListState,
-    focusedItemKey: () -> Any?,
-    horizontal: Boolean,
+    visible: () -> Boolean,
     anchor: Dp,
-    crossInset: Dp = 0.dp,
-    crossSize: Dp? = null,
-    crossEndInset: Dp = crossInset,
-    homePositioning: Boolean = false,
-    keepCurrentPosition: () -> Boolean = { false },
+    width: Dp,
+    height: Dp,
 ): Modifier = drawWithContent {
     drawContent()
-    val key = focusedItemKey() ?: return@drawWithContent
-    val layout = state.layoutInfo
-    val item = layout.visibleItemsInfo.firstOrNull { it.key == key } ?: return@drawWithContent
-    val anchorPx = anchor.toPx()
-    val last = layout.visibleItemsInfo.lastOrNull()
-    val remainingForward = if (last?.index == layout.totalItemsCount - 1) {
-        (last.offset + last.size - layout.viewportEndOffset + layout.afterContentPadding).coerceAtLeast(0)
-    } else Int.MAX_VALUE
-    val first = layout.visibleItemsInfo.firstOrNull()
-    val current = item.offset.toFloat() - if (homePositioning) 0 else layout.viewportStartOffset
-    val desired = if (homePositioning) {
-        if (keepCurrentPosition()) current else maxOf(anchorPx, current - remainingForward)
-    } else {
-        val remainingBackward = if (first?.index == 0) (-first.offset).coerceAtLeast(0) else Int.MAX_VALUE
-        anchorPx.coerceIn(current - remainingForward, current + remainingBackward)
-    }
-    val cross = crossInset.toPx()
-    val across = crossSize?.toPx() ?: (if (horizontal) size.height else size.width) - cross - crossEndInset.toPx()
+    if (!visible()) return@drawWithContent
+
     val border = TvCatalogMotion.focusFrameWidth.toPx()
-    if (across <= border || item.size <= border) return@drawWithContent
-    val leading = if (!homePositioning && horizontal && layoutDirection == LayoutDirection.Rtl) {
-        size.width - desired - item.size
-    } else desired
-    val topLeft = if (horizontal) Offset(leading, cross) else Offset(cross, leading)
-    val frameSize = if (horizontal) Size(item.size - border, across - border) else Size(across - border, item.size - border)
+    val frameWidth = width.toPx()
+    val frameHeight = height.toPx()
+    val inset = anchor.toPx()
+    val leading = if (layoutDirection == LayoutDirection.Rtl) size.width - inset - frameWidth else inset
     drawRoundRect(
         color = Color.White,
-        topLeft = topLeft + Offset(border / 2f, border / 2f),
-        size = frameSize,
+        topLeft = Offset(leading + border / 2f, inset + border / 2f),
+        size = Size(frameWidth - border, frameHeight - border),
         cornerRadius = CornerRadius(TvCatalogMotion.focusFrameRadius.toPx()),
         style = Stroke(border),
     )

@@ -51,6 +51,7 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusProperties
@@ -255,12 +256,13 @@ internal fun TvModernHomeRows(
     }
 
     val density = LocalDensity.current
+    var navigatingWithinRow by remember { mutableStateOf(false) }
     val suspendVerticalAlignment by rememberUpdatedState(routeReturnPending || fastVerticalScrolling)
     val parentReveal = LocalBringIntoViewSpec.current
     val verticalBringIntoViewSpec = remember(density, parentReveal, verticalState) {
         val topInset = with(density) { TvCatalogMotion.verticalInset.toPx() }
         TvCatalogMotion.verticalReveal(topInset, parentReveal) { distance ->
-            suspendVerticalAlignment || (distance < 0f && !verticalState.canScrollBackward)
+            navigatingWithinRow || suspendVerticalAlignment || (distance < 0f && !verticalState.canScrollBackward)
         }
     }
 
@@ -511,6 +513,13 @@ internal fun TvModernHomeRows(
                 .fillMaxWidth()
                 .height(rowsLayout.viewportHeight)
                 .onPreviewKeyEvent { event ->
+                    if (event.type == KeyEventType.KeyDown) {
+                        when (event.key) {
+                            Key.DirectionLeft, Key.DirectionRight -> navigatingWithinRow = true
+                            Key.DirectionUp, Key.DirectionDown -> navigatingWithinRow = false
+                            else -> Unit
+                        }
+                    }
                     if (!active || navigationVisible || routeReturnPending ||
                         fastVerticalScrolling || event.type != KeyEventType.KeyDown ||
                         event.nativeKeyEvent.repeatCount != 0
@@ -547,6 +556,7 @@ internal fun TvModernHomeRows(
                 .focusRestorer { focusRestorer() }
                 .onFocusChanged { state ->
                     if (state.hasFocus && !currentNavigationVisible) onContentFocused()
+                    if (!state.hasFocus) navigatingWithinRow = false
                 },
             contentPadding = PaddingValues(bottom = rowsLayout.bottomPadding),
             verticalArrangement = Arrangement.spacedBy(24.dp),
@@ -712,6 +722,8 @@ private fun TvModernHomeRow(
 
     val density = LocalDensity.current
     val rowHorizontalPadding = rowsLayout.startPadding
+    var rowViewportWidthPx by remember { mutableIntStateOf(0) }
+    val cardWidth = if (rowsLayout.portraitCards) PosterWidth else row.kind.cardWidth
     val cardHeight = if (rowsLayout.portraitCards) MODERN_HOME_POSTER_HEIGHT else row.kind.cardHeight
 
     val isContinueWatching = row.kind == TvHomeRowKind.CONTINUE_WATCHING
@@ -938,20 +950,17 @@ private fun TvModernHomeRow(
                     .padding(start = rowHorizontalPadding)
                     .clipToBounds()
                     .tvCatalogFocusFrame(
-                        state = rowState,
-                        focusedItemKey = { if (rowsLayout.fixedFocus && rowHasFocus) focusedCardKey else null },
-                        horizontal = true,
+                        visible = { rowsLayout.fixedFocus && rowHasFocus && !suppressRouteBringIntoView && focusedCardKey != null },
                         anchor = 0.dp,
-                        crossInset = 0.dp,
-                        crossSize = cardHeight,
-                        homePositioning = true,
-                        keepCurrentPosition = { suppressRouteBringIntoView },
+                        width = cardWidth,
+                        height = cardHeight,
                     ),
             ) {
                 LazyRow(
                     state = rowState,
                     modifier = Modifier
                         .fillMaxWidth()
+                        .onSizeChanged { rowViewportWidthPx = it.width }
                         .onPreviewKeyEvent { event ->
                             if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionRight &&
                                 focusedIndex == row.entries.lastIndex
@@ -972,7 +981,15 @@ private fun TvModernHomeRow(
                         .onFocusChanged { rowHasFocus = it.hasFocus }
                         .focusGroup(),
                     contentPadding = PaddingValues(
-                        end = if (isContinueWatching) rowHorizontalPadding else 32.dp,
+                        end = if (rowsLayout.fixedFocus) {
+                            val viewportWidth = with(density) { rowViewportWidthPx.toDp() }
+                            maxOf(
+                                (viewportWidth - 0.dp - cardWidth).coerceAtLeast(0.dp),
+                                if (isContinueWatching) rowHorizontalPadding else 32.dp,
+                            )
+                        } else {
+                            if (isContinueWatching) rowHorizontalPadding else 32.dp
+                        },
                     ),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
