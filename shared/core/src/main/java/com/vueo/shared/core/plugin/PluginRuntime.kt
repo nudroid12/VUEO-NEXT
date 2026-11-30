@@ -914,6 +914,7 @@ private fun emptyDiscoveryResult():
                             runtimeDiagnosticScanId,
                         discoveryContextBroker =
                             discoveryContextBroker,
+                        specialMetadata = specialMetadata,
                     )
                 } catch (error: CancellationException) {
                     // Preserve timeout/caller cancellation so WebView and provider work can stop.
@@ -1055,6 +1056,7 @@ private fun emptyDiscoveryResult():
         episode: Int?,
         runtimeDiagnosticScanId: Long,
         discoveryContextBroker: PluginDiscoveryContextBroker,
+        specialMetadata: String?,
         progress: ProviderExecutionProgress,
     ): ProviderExecution {
         val source =
