@@ -297,7 +297,6 @@ private fun VueoCastRow(
     }
 
     TvFocusLazyRow(
-        showFixedFrame = false,
         state = listState,
         blockFocusReveal = blockFocusReveal,
         modifier = Modifier
@@ -439,7 +438,6 @@ private fun VueoRelatedRow(
         .padding(start = VueoDetailHorizontalPadding - paintInset)
         .clipToBounds()) {
         TvFocusLazyRow(
-            showFixedFrame = false,
             focusInset = paintInset,
             modifier = Modifier
                 .fillMaxWidth()
@@ -657,7 +655,6 @@ internal fun VueoDetailCompanies(
     ) {
         VueoDetailSectionTitle(title)
         TvFocusLazyRow(
-            showFixedFrame = false,
             modifier = Modifier.fillMaxWidth(),
             contentPadding = PaddingValues(horizontal = VueoDetailHorizontalPadding, vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -945,7 +942,6 @@ TvTabMarkerHost {
                     val companies = if (active == VueoCompanyTab.PRODUCTION) production else networks
                     val firstRequester = contentRequesters.getValue(active)
                     TvFocusLazyRow(
-                        showFixedFrame = false,
                         state = if (active == VueoCompanyTab.PRODUCTION) productionListState else networkListState,
                         blockFocusReveal = { blockContentReveal },
                         modifier = Modifier.fillMaxWidth().focusRestorer { firstRequester }.focusGroup(),

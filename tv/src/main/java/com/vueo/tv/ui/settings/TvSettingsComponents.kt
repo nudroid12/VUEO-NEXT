@@ -1,5 +1,6 @@
 package com.vueo.tv.settings
 
+import com.vueo.tv.ui.motion.revealFocusItem
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.ui.text.input.VisualTransformation
@@ -286,7 +287,7 @@ internal fun TvSettingsMasterDetailShell(
         val index = categories.indexOfFirst { it.id == selectedCategoryId }
         if (index < 0) return false
         panelRestoreJob = shellScope.launch {
-            categoryListState.scrollToItem(index)
+            categoryListState.revealFocusItem(index)
             withFrameNanos { }
             if (!sidebarFocusIntent && lastPane == "category" && panelKey == currentPanelKey) {
                 runCatching { requester.requestFocus() }

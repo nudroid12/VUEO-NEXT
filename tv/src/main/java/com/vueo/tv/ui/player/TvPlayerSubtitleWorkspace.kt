@@ -1,5 +1,6 @@
 package com.vueo.tv.player
 
+import com.vueo.tv.ui.motion.revealFocusItem
 import com.vueo.tv.ui.motion.tvRowFocusScale
 import com.vueo.tv.ui.motion.*
 import android.view.KeyEvent
@@ -215,7 +216,7 @@ internal fun VueoPlayerSubtitleWorkspace(
     LaunchedEffect(groups, entryLanguageIndex, selectedEntryIndex, initialFocusAssigned) {
         if (initialFocusAssigned) return@LaunchedEffect
         if (hasSelectedSubtitle && selectedEntryIndex >= 0) {
-            trackListState.scrollToItem(selectedEntryIndex)
+            trackListState.revealFocusItem(selectedEntryIndex)
             initialFocusAssigned = trackRequesters[selectedEntryIndex].requestTvFocus()
         } else {
             initialFocusAssigned = languageRequesters[
@@ -241,7 +242,7 @@ internal fun VueoPlayerSubtitleWorkspace(
         // Scroll the first row into composition, then retry across enough frames
         // to survive the panel/layout recomposition instead of leaving D-pad focus
         // stuck in the Languages card.
-        trackListState.scrollToItem(0)
+        trackListState.revealFocusItem(0)
         if (trackRequesters.first().requestTvFocus(attempts = 14)) {
             pendingTrackFocusLanguage = null
         }

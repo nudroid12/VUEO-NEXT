@@ -1,5 +1,6 @@
 package com.vueo.tv.player
 
+import com.vueo.tv.ui.motion.revealFocusItem
 import android.view.KeyEvent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -327,18 +328,14 @@ internal fun VueoOptionList(
 
     LaunchedEffect(options, initialFocusKey, assignInitialFocus, initialFocusAssigned) {
         if (!assignInitialFocus || initialFocusAssigned || firstEnabledIndex < 0) return@LaunchedEffect
-        if (state.layoutInfo.visibleItemsInfo.none { it.index == initialIndex }) {
-            state.scrollToItem(initialIndex)
-        }
+        state.revealFocusItem(initialIndex)
         if (requesterFor(initialIndex).requestTvFocus()) {
             initialFocusAssigned = true
         }
     }
     LaunchedEffect(entryRequest, options.getOrNull(firstEnabledIndex)?.key) {
         if (entryRequest == null || entryRequest == handledEntryRequest || firstEnabledIndex < 0) return@LaunchedEffect
-        if (state.layoutInfo.visibleItemsInfo.none { it.index == firstEnabledIndex }) {
-            state.scrollToItem(firstEnabledIndex)
-        }
+        state.revealFocusItem(firstEnabledIndex)
         if (requesterFor(firstEnabledIndex).requestTvFocus()) handledEntryRequest = entryRequest
     }
     if (options.isEmpty()) {
@@ -595,7 +592,7 @@ internal fun VueoPlayerEpisodesPanel(
 
     LaunchedEffect(selectedSeasonIndex, seasons) {
         if (seasons.isNotEmpty()) {
-            seasonListState.scrollToItem(selectedSeasonIndex)
+            seasonListState.revealFocusItem(selectedSeasonIndex)
         }
     }
     val listTopRequester = if (ranges.enabled) rangeRequester else if (seasons.size > 1) seasonReturnRequester else FocusRequester.Cancel
@@ -791,26 +788,23 @@ private fun VueoEpisodeList(
 
     LaunchedEffect(initialFocusAssigned, episodes, currentEpisode?.id) {
         if (initialFocusAssigned || episodes.isEmpty()) return@LaunchedEffect
-        state.scrollToItem(currentIndex)
+        state.revealFocusItem(currentIndex)
         if (requesters[currentIndex].requestTvFocus()) {
             initialFocusAssigned = true
         }
     }
 
-    LaunchedEffect(episodes.firstOrNull()?.id) {
-        if (episodes.isNotEmpty()) state.scrollToItem(currentIndex)
-    }
 
     LaunchedEffect(entryRequest) {
         if (entryRequest == 0 || episodes.isEmpty()) return@LaunchedEffect
-        state.scrollToItem(currentIndex)
+        state.revealFocusItem(currentIndex)
         withFrameNanos { }
         entryFocusRequester.requestTvFocus()
     }
 
     LaunchedEffect(rangeFocusRequest) {
         if (rangeFocusRequest > 0 && focusRangeCards && episodes.isNotEmpty()) {
-            state.scrollToItem(currentIndex)
+            state.revealFocusItem(currentIndex)
             withFrameNanos { }
             entryFocusRequester.requestTvFocus()
         }

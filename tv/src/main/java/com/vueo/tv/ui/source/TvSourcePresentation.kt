@@ -1,5 +1,6 @@
 package com.vueo.tv.source
 
+import com.vueo.tv.ui.motion.revealFocusItem
 import androidx.compose.material.icons.filled.Schedule
 
 import com.vueo.tv.ui.motion.*
@@ -151,7 +152,7 @@ internal fun TvSourcePresentation(
         if (!active || userInteracted || automaticSource == null || focusedSourceKey == automaticSourceKey) {
             return@LaunchedEffect
         }
-        listState.scrollToItem(automaticSourceIndex)
+        listState.revealFocusItem(automaticSourceIndex)
         val requester = sourceRequester(automaticSource)
         repeat(4) {
             withFrameNanos { }
@@ -164,8 +165,8 @@ internal fun TvSourcePresentation(
     LaunchedEffect(state.selectedProvider, state.filteredSources, focusFirstAfterProviderCycle, active) {
         if (!active) return@LaunchedEffect
         if (!focusFirstAfterProviderCycle || state.filteredSources.isEmpty()) return@LaunchedEffect
-        listState.scrollToItem(0)
-        delay(60)
+        listState.revealFocusItem(0)
+        withFrameNanos { }
         if (!focusFirstAfterProviderCycle) return@LaunchedEffect
         runCatching { sourceRequester(state.filteredSources.first()).requestFocus() }
         focusFirstAfterProviderCycle = false
@@ -564,9 +565,7 @@ private fun SourceResultsSection(
                     val latest = latestFilteredSources.value
                     val index = latest.indexOfFirst { sourceStableKey(it) == targetKey }
                     if (index < 0) return@launch
-                    if (listState.layoutInfo.visibleItemsInfo.none { it.key == targetKey }) {
-                        listState.scrollToItem(index)
-                    }
+                    listState.revealFocusItem(index)
                     withFrameNanos { }
                     val current = latestFilteredSources.value
                         .firstOrNull { sourceStableKey(it) == targetKey }
@@ -765,9 +764,7 @@ private fun SourceFilterRow(
                 repeat(4) {
                     val index = latestChips.value.indexOfFirst { it.id == target.id }
                     if (index < 0) return@launch
-                    if (chipListState.layoutInfo.visibleItemsInfo.none { it.key == target.id }) {
-                        chipListState.scrollToItem(index)
-                    }
+                    chipListState.revealFocusItem(index)
                     withFrameNanos { }
                     if (navigationGeneration != generation ||
                         latestChips.value.none { it.id == target.id }
