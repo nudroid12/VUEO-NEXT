@@ -117,6 +117,7 @@ internal data class HomeRowsLayout(
     val bottomPadding: Dp,
     val startPadding: Dp,
     val portraitCards: Boolean,
+    val catalogOnly: Boolean,
     val fixedFocus: Boolean,
 )
 
@@ -258,15 +259,19 @@ internal fun TvModernHomeRows(
     val density = LocalDensity.current
     var horizontalFocusRowKey by remember { mutableStateOf<String?>(null) }
     val defaultBringIntoViewSpec = LocalBringIntoViewSpec.current
-    val suspendVerticalAlignment by rememberUpdatedState(routeReturnPending || fastVerticalScrolling)
-    val verticalBringIntoViewSpec = remember(density, defaultBringIntoViewSpec, verticalState) {
+    val suspendVerticalAlignment by rememberUpdatedState(
+        !rowsLayout.catalogOnly && (routeReturnPending || fastVerticalScrolling)
+    )
+    val verticalBringIntoViewSpec = remember(density, defaultBringIntoViewSpec, verticalState, rowsLayout.catalogOnly) {
         val topInset = with(density) { 40.dp.toPx() }
         @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
         object : BringIntoViewSpec {
             override val scrollAnimationSpec = defaultBringIntoViewSpec.scrollAnimationSpec
 
             override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
-                if (horizontalFocusRowKey != null || suspendVerticalAlignment || kotlin.math.abs(offset - topInset) < 1f) return 0f
+                if (kotlin.math.abs(offset - topInset) < 1f ||
+                    (!rowsLayout.catalogOnly && horizontalFocusRowKey != null) || suspendVerticalAlignment
+                ) return 0f
                 val distance = offset - topInset
                 if (distance < 0f && !verticalState.canScrollBackward) return 0f
                 return distance
@@ -360,6 +365,33 @@ internal fun TvModernHomeRows(
 
     fun resolveVerticalLanding(direction: Int): String? {
         val layout = verticalState.layoutInfo
+        if (rowsLayout.catalogOnly) {
+            // Nuvio Modern Home: last complete row, upper half-row, then first full row.
+            val visibleItems = layout.visibleItemsInfo
+            val lastIndex = currentRows.lastIndex
+            val lastRowAtBottom = lastIndex >= 0 && visibleItems.lastOrNull { it.index == lastIndex }?.let {
+                it.offset + it.size <= layout.viewportEndOffset
+            } == true
+            val upwardTopRow = if (direction < 0) {
+                visibleItems.firstOrNull()?.takeIf { it.offset > -it.size / 2 }
+            } else null
+            val targetIndex = when {
+                lastRowAtBottom -> lastIndex
+                upwardTopRow != null -> upwardTopRow.index
+                else -> visibleItems.firstOrNull { it.offset >= 0 }?.index
+                    ?: visibleItems.firstOrNull()?.index
+                    ?: verticalState.firstVisibleItemIndex
+            }
+            val target = currentRows.getOrNull(targetIndex)?.takeIf { it.entries.isNotEmpty() }
+                ?: return null
+            val index = target.savedFocusIndex()
+            val key = target.entries[index].key
+            verticalFocusToken++
+            verticalFocusTarget = HomeVerticalFocusTarget(
+                target.key, index, verticalFocusToken, fastLanding = true, cardKey = key,
+            )
+            return key
+        }
         val rowsByKey = currentRows.associateBy { it.key }
         val visible = layout.visibleItemsInfo.filter {
             (it.key as? String)?.let(rowsByKey::get)?.entries?.isNotEmpty() == true
@@ -520,8 +552,9 @@ internal fun TvModernHomeRows(
             modifier = modifier
                 .fillMaxWidth()
                 .height(rowsLayout.viewportHeight)
+                .then(if (rowsLayout.catalogOnly) Modifier.clipToBounds() else Modifier)
                 .onPreviewKeyEvent { event ->
-                    if (event.type == KeyEventType.KeyDown) {
+                    if (!rowsLayout.catalogOnly && event.type == KeyEventType.KeyDown) {
                         when (event.key) {
                             Key.DirectionLeft, Key.DirectionRight -> horizontalFocusRowKey = TvHomeFocusMemory.activeRowKey
                             Key.DirectionUp, Key.DirectionDown -> horizontalFocusRowKey = null
@@ -622,6 +655,7 @@ internal fun TvModernHomeRows(
                     contentFocusEnabled = !navigationOwnsFocus ||
                         (verticalFocusTarget?.menuReturn == true && verticalFocusTarget?.rowKey == row.key),
                     verticalFocusTarget = verticalFocusTarget?.takeIf { it.rowKey == row.key },
+                    hideFocusChrome = rowsLayout.catalogOnly && fastVerticalScrolling,
                     onFocusTargetConsumed = { token, focused ->
                         val target = verticalFocusTarget
                         if (target?.token == token) {
@@ -695,6 +729,7 @@ private fun TvModernHomeRow(
     active: Boolean,
     routeReturnPending: Boolean,
     verticalFocusTarget: HomeVerticalFocusTarget?,
+    hideFocusChrome: Boolean,
     onFocusTargetConsumed: (Int, Boolean) -> Unit,
     onContentFocused: () -> Unit,
     onRowFocusLost: () -> Unit,
@@ -831,6 +866,11 @@ private fun TvModernHomeRow(
         if (!currentContentFocusEnabled) return@LaunchedEffect
         val targetIndex = resolveTargetIndex() ?: return@LaunchedEffect
         val visibleTarget = rowState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == targetIndex }
+        // In Catalog Mode the target card claims focus when it attaches.
+        if (rowsLayout.catalogOnly && target.fastLanding) {
+            if (visibleTarget == null && !rowState.isScrollInProgress) rowState.scrollToItem(targetIndex)
+            return@LaunchedEffect
+        }
 
         val entries = if(target.cardKey != null) currentRow.entries else row.entries
         val restoreIndex = target.restoreFirstCardKey?.let { key ->
@@ -962,7 +1002,7 @@ private fun TvModernHomeRow(
                     .clipToBounds()
                     .tvCatalogFocusFrame(
                         state = rowState,
-                        focusedItemKey = { if (rowsLayout.fixedFocus && rowHasFocus) focusedCardKey else null },
+                        focusedItemKey = { if (rowsLayout.fixedFocus && rowHasFocus && !hideFocusChrome) focusedCardKey else null },
                         keepCurrentPosition = { suppressRouteBringIntoView },
                         anchor = 0.dp,
                         width = cardWidth,
@@ -1023,6 +1063,20 @@ private fun TvModernHomeRow(
                         if (rowVisible && cardVisible) {
                             imageActivated[0] = true
                         }
+                        val landing = verticalFocusTarget?.takeIf {
+                            rowsLayout.catalogOnly && it.fastLanding && it.cardKey == entry.key
+                        }
+                        LaunchedEffect(landing?.token, active, contentFocusEnabled) {
+                            if (landing == null || !active || !contentFocusEnabled) return@LaunchedEffect
+                            repeat(2) {
+                                if (runCatching { itemRequester.requestFocus() }.getOrDefault(false)) {
+                                    onFocusTargetConsumed(landing.token, true)
+                                    return@LaunchedEffect
+                                }
+                                withFrameNanos { }
+                            }
+                            onFocusTargetConsumed(landing.token, false)
+                        }
                         TvModernHomeCard(
                             loadImage = imageActivated[0],
                             portraitCards = rowsLayout.portraitCards,
@@ -1031,6 +1085,7 @@ private fun TvModernHomeRow(
                             requester = itemRequester,
                             contentFocusEnabled = contentFocusEnabled,
                             fixedFocus = rowsLayout.fixedFocus,
+                            hideFocusChrome = hideFocusChrome,
                             onLeftAtStart = onLeftAtRowStart.takeIf { index == 0 },
                             onFocusAcquired = { focusedCardKey = entry.key },
                             onFocused = {
@@ -1073,6 +1128,7 @@ private fun TvModernHomeCard(
     requester: FocusRequester,
     contentFocusEnabled: Boolean,
     fixedFocus: Boolean,
+    hideFocusChrome: Boolean,
     onLeftAtStart: (() -> Unit)?,
     onFocusAcquired: () -> Unit,
     onFocused: () -> Unit,
@@ -1124,7 +1180,7 @@ private fun TvModernHomeCard(
             .clip(shape)
             .background(TvDesign.Surface)
             .then(
-                if (focused && !fixedFocus) {
+                if (focused && !fixedFocus && !hideFocusChrome) {
                     Modifier.border(2.dp, TvDesign.Accent.copy(alpha = .96f), shape)
                 } else Modifier,
             )

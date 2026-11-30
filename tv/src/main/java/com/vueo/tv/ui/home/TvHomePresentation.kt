@@ -299,9 +299,12 @@ internal fun TvHomePresentation(
                         viewportHeight = if (catalogOnly) {
                             (screenHeight - catalogHeaderHeight).coerceAtLeast(1.dp)
                         } else rowsViewportHeight,
-                        bottomPadding = if (catalogOnly) 24.dp else rowsViewportHeight,
+                        bottomPadding = if (catalogOnly) {
+                            (screenHeight - catalogHeaderHeight).coerceAtLeast(1.dp)
+                        } else rowsViewportHeight,
                         startPadding = if (catalogOnly) 28.dp else contentStartPadding,
                         portraitCards = catalogOnly,
+                        catalogOnly = catalogOnly,
                         fixedFocus = TvHomeFocusPreferences.isFixed(context),
                     ),
                     contentFocusRequester = contentFocusRequester,
