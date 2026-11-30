@@ -1,6 +1,5 @@
 package com.vueo.tv.detail
 
-import com.vueo.tv.ui.motion.tvFixedRowFocus
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.platform.LocalDensity
@@ -24,6 +23,7 @@ import com.vueo.tv.ui.motion.*
 import androidx.compose.animation.core.animateFloatAsState
 import android.os.SystemClock
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.relocation.BringIntoViewResponder
@@ -103,15 +103,15 @@ internal fun TvDetailPresentation(
             override suspend fun bringChildIntoView(localRect: () -> Rect?) { }
         }
     }
-    val detailInsetPx = with(LocalDensity.current) { TvCatalogMotion.verticalInset.toPx() }
-    val parentReveal = LocalBringIntoViewSpec.current
-    val fixed = tvFixedRowFocus()
-    val detailBringIntoView = remember(mediaKey, detailInsetPx, parentReveal, fixed) {
-        val reveal = if (fixed) TvCatalogMotion.verticalReveal(detailInsetPx, parentReveal) else parentReveal
-        object : BringIntoViewSpec by reveal {
-            override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float =
-                if (movingBetweenSections || heroFocused || size <= 0f) 0f
-                else reveal.calculateScrollDistance(offset, size, containerSize)
+    val detailBringIntoView = remember(mediaKey) {
+        object : BringIntoViewSpec {
+            override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float = when {
+                movingBetweenSections || heroFocused -> 0f
+                containerSize <= 0f || size <= 0f -> 0f
+                size >= containerSize -> 0f
+                else -> offset - (containerSize * .42f - size / 2f)
+                    .coerceIn(0f, containerSize - size)
+            }
         }
     }
 
@@ -403,7 +403,7 @@ internal fun TvDetailPresentation(
                                         val distance = section.offset + contentTop + contentHeight / 2f - viewportCenter
                                         if (kotlin.math.abs(distance) > 1f) {
                                             listState.animateScrollBy(distance,
-                                                animationSpec = TvCatalogMotion.scrollAnimation())
+                                                animationSpec = spring(dampingRatio = .95f, stiffness = 180f))
                                         }
                                     }
                                 } finally {
@@ -503,7 +503,7 @@ private fun TvDetailSynopsisPanel(synopsis: String, requester: FocusRequester, a
                     else -> return@onPreviewKeyEvent false
                 }
                 if (active && event.type == KeyEventType.KeyDown) {
-                    scope.launch { scroll.animateScrollBy(direction * scrollStep, TvCatalogMotion.scrollAnimation()) }
+                    scope.launch { scroll.animateScrollBy(direction * scrollStep, spring(dampingRatio = .95f, stiffness = 180f)) }
                 }
                 true
             }

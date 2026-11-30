@@ -24,21 +24,35 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 
-/** Fixed mode keeps the frame at the leading edge while the posters scroll under it. */
+/** Follow the leading anchor until the final cards run out of scroll room. */
 internal fun Modifier.tvCatalogFocusFrame(
-    visible: () -> Boolean,
+    state: LazyListState,
+    focusedItemKey: () -> Any?,
+    keepCurrentPosition: () -> Boolean,
     anchor: Dp,
     width: Dp,
     height: Dp,
 ): Modifier = drawWithContent {
     drawContent()
-    if (!visible()) return@drawWithContent
+    val key = focusedItemKey() ?: return@drawWithContent
+    val layout = state.layoutInfo
+    val focused = layout.visibleItemsInfo.firstOrNull { it.key == key } ?: return@drawWithContent
+    val last = layout.visibleItemsInfo.lastOrNull() ?: return@drawWithContent
 
     val border = TvCatalogMotion.focusFrameWidth.toPx()
     val frameWidth = width.toPx()
     val frameHeight = height.toPx()
     val inset = anchor.toPx()
-    val leading = if (layoutDirection == LayoutDirection.Rtl) size.width - inset - frameWidth else inset
+    val position = when {
+        keepCurrentPosition() -> focused.offset.toFloat()
+        last.index == layout.totalItemsCount - 1 -> {
+            val remaining = (last.offset + last.size - layout.viewportEndOffset + layout.afterContentPadding)
+                .coerceAtLeast(0)
+            maxOf(inset, focused.offset.toFloat() - remaining)
+        }
+        else -> inset
+    }
+    val leading = if (layoutDirection == LayoutDirection.Rtl) size.width - position - frameWidth else position
     drawRoundRect(
         color = Color.White,
         topLeft = Offset(leading + border / 2f, inset + border / 2f),
@@ -78,9 +92,7 @@ internal fun TvFocusLazyColumn(
     verticalArrangement: Arrangement.Vertical = Arrangement.Top,
     content: LazyListScope.() -> Unit,
 ) {
-    TvCatalogVerticalScroll {
-        LazyColumn(modifier, state, contentPadding, verticalArrangement = verticalArrangement, content = content)
-    }
+    LazyColumn(modifier, state, contentPadding, verticalArrangement = verticalArrangement, content = content)
 }
 
 /** Keep an already visible target in place before handing off D-pad focus. */

@@ -2,7 +2,6 @@
 // Sourced from NuvioMedia/NuvioTV, app/src/main/java/com/nuvio/tv/ui/util/DpadFastScrollModifier.kt.
 package com.vueo.tv.home
 
-import com.vueo.tv.ui.motion.TvCatalogMotion
 import android.view.KeyEvent
 import androidx.compose.foundation.gestures.ScrollableState
 import androidx.compose.runtime.DisposableEffect
@@ -27,7 +26,7 @@ import kotlinx.coroutines.launch
  * native TV launcher — the list snaps along at a readable pace without
  * tearing on typical TV refresh rates.
  */
-private const val DEFAULT_VERTICAL_VELOCITY_DP_PER_SEC = TvCatalogMotion.heldScrollVelocityDpPerSecond
+private const val DEFAULT_VERTICAL_VELOCITY_DP_PER_SEC = 3200f
 
 /**
  * Maximum idle gap between key events before the drag is torn down on its
@@ -35,7 +34,7 @@ private const val DEFAULT_VERTICAL_VELOCITY_DP_PER_SEC = TvCatalogMotion.heldScr
  * focus shifts away from the container (e.g. to a system IME) so we never
  * get a matching UP for the DOWN that started the drag.
  */
-private const val DEFAULT_END_TIMEOUT_MS = TvCatalogMotion.heldScrollEndTimeoutMs
+private const val DEFAULT_END_TIMEOUT_MS = 160L
 
 /**
  * Upper bound on a single frame's delta so a long frame stall (GC, layout
