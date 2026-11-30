@@ -145,7 +145,7 @@ private class FocusFrameListScope(
     override fun item(key: Any?, contentType: Any?, content: @Composable LazyItemScope.() -> Unit) {
         val itemKey = key ?: nextIndex
         nextIndex++
-        delegate.item(itemKey, contentType) { FrameItem(itemKey) { content() } }
+        delegate.item(itemKey, contentType) { this@FocusFrameListScope.FrameItem(itemKey) { content() } }
     }
 
     override fun items(
@@ -158,7 +158,7 @@ private class FocusFrameListScope(
         nextIndex += count
         val keyFor = key ?: { index: Int -> startIndex + index }
         delegate.items(count, keyFor, contentType) { index ->
-            FrameItem(keyFor(index)) { itemContent(index) }
+            this@FocusFrameListScope.FrameItem(keyFor(index)) { itemContent(index) }
         }
     }
 
