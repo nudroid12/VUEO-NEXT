@@ -8,7 +8,7 @@ import android.view.WindowInsets
 import android.view.WindowInsetsController
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
+import com.vueo.tv.ui.motion.TvFocusLazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -149,7 +149,7 @@ internal fun TvSubtitleDialogueSyncDialog(
                         withFrameNanos { }
                         runCatching { lineFocus.requestFocus() }
                     }
-                    LazyColumn(
+                    TvFocusLazyColumn(
                         modifier = Modifier.fillMaxWidth().weight(1f),
                         state = listState,
                         verticalArrangement = Arrangement.spacedBy(6.dp),

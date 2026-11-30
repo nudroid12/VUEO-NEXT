@@ -20,6 +20,8 @@ import kotlin.math.abs
 @OptIn(ExperimentalFoundationApi::class)
 internal object TvCatalogMotion {
     val verticalInset = 40.dp
+    val focusFrameWidth = 2.dp
+    val focusFrameRadius = 11.dp
     const val heldScrollVelocityDpPerSecond = 3200f
     const val heldScrollEndTimeoutMs = 160L
     private val horizontalSpring = spring<Float>(dampingRatio = 0.95f, stiffness = 180f)
@@ -69,11 +71,7 @@ internal fun tvRowFocusScale(scale: Float): Float =
 @Composable
 @OptIn(ExperimentalFoundationApi::class)
 internal fun tvRowHorizontalReveal(insetPx: Float = 0f, reversed: Boolean = false): BringIntoViewSpec {
-    val fallback = LocalBringIntoViewSpec.current
-    val fixed = tvFixedRowFocus()
-    return remember(fixed, fallback, insetPx, reversed) {
-        if (fixed) TvCatalogMotion.horizontalReveal(insetPx, reversed) else fallback
-    }
+    return remember(insetPx, reversed) { TvCatalogMotion.horizontalReveal(insetPx, reversed) }
 }
 
 @Composable
@@ -97,9 +95,6 @@ internal fun tvCatalogFocusScroll(): ProvidedValue<BringIntoViewSpec> {
 internal fun TvCatalogVerticalScroll(content: @Composable () -> Unit) {
     val parent = LocalBringIntoViewSpec.current
     val topInset = with(LocalDensity.current) { TvCatalogMotion.verticalInset.toPx() }
-    val fixed = tvFixedRowFocus()
-    val reveal = remember(parent, topInset, fixed) {
-        if (fixed) TvCatalogMotion.verticalReveal(topInset, parent) else parent
-    }
+    val reveal = remember(parent, topInset) { TvCatalogMotion.verticalReveal(topInset, parent) }
     CompositionLocalProvider(LocalBringIntoViewSpec provides reveal, content = content)
 }

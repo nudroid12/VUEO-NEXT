@@ -25,7 +25,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
+import com.vueo.tv.ui.motion.TvFocusLazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -327,7 +327,7 @@ internal fun VueoPlayerSubtitleWorkspace(
                             )
                         }
                         Spacer(Modifier.height(10.dp))
-                        LazyColumn(
+                        TvFocusLazyColumn(
                             modifier = Modifier.fillMaxWidth().weight(1f),
                             verticalArrangement = Arrangement.spacedBy(5.dp),
                         ) {
@@ -402,7 +402,7 @@ internal fun VueoPlayerSubtitleWorkspace(
                         Spacer(Modifier.height(10.dp))
                         when {
                             activeLanguageCode == null -> VueoSubtitleEmpty("Choose a language to see its exact subtitle tracks.")
-                            visibleTracks.isNotEmpty() -> LazyColumn(
+                            visibleTracks.isNotEmpty() -> TvFocusLazyColumn(
                                 state = trackListState,
                                 modifier = Modifier.fillMaxWidth().weight(1f),
                                 // Keep the focused card's zoom inside the scroll viewport.

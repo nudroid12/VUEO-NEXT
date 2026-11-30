@@ -1,6 +1,5 @@
 package com.vueo.tv.source
 
-import com.vueo.tv.ui.motion.TvCatalogVerticalScroll
 import androidx.compose.material.icons.filled.Schedule
 
 import com.vueo.tv.ui.motion.*
@@ -24,8 +23,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
+import com.vueo.tv.ui.motion.TvFocusLazyColumn
+import com.vueo.tv.ui.motion.TvFocusLazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -820,7 +819,7 @@ private fun SourceFilterRow(
             onClick = if (discoveryActive) onStop else onRefresh,
         )
         Spacer(Modifier.width(8.dp))
-        LazyRow(
+        TvFocusLazyRow(
             state = chipListState,
             modifier = Modifier.weight(1f),
             contentPadding = PaddingValues(horizontal = 1.dp),
@@ -1030,58 +1029,56 @@ private fun SourceList(
 ) {
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
 
-    TvCatalogVerticalScroll {
-        LazyColumn(
-            state = listState,
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 14.dp)
-                .onPreviewKeyEvent { event ->
-                    if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                    when (event.nativeKeyEvent.keyCode) {
-                        KeyEvent.KEYCODE_DPAD_LEFT -> {
-                            onInteraction()
-                            onCycleProvider(if (isRtl) 1 else -1)
-                        }
-                        KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                            onInteraction()
-                            onCycleProvider(if (isRtl) -1 else 1)
-                        }
-                        else -> false
+    TvFocusLazyColumn(
+        state = listState,
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 14.dp)
+            .onPreviewKeyEvent { event ->
+                if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                when (event.nativeKeyEvent.keyCode) {
+                    KeyEvent.KEYCODE_DPAD_LEFT -> {
+                        onInteraction()
+                        onCycleProvider(if (isRtl) 1 else -1)
                     }
-                },
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp),
-        ) {
-            itemsIndexed(
-                items = state.filteredSources,
-                key = { _, source -> sourceStableKey(source) },
-            ) { index, source ->
-                val providerLogoUrl = state.providerLogos[
-                    sourceProviderKey(source).trim().lowercase()
-                ] ?: state.providerLogos[source.providerId.trim().lowercase()]
-                val cardModel = remember(
-                    source,
-                    providerLogoUrl,
-                ) {
-                    source.toTvSourceCardModel(
-                        logoUrl = providerLogoUrl,
-                    )
+                    KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                        onInteraction()
+                        onCycleProvider(if (isRtl) -1 else 1)
+                    }
+                    else -> false
                 }
-                SourceCard(
-                    model = cardModel,
-                    showEngineDetails = state.showEngineDetails,
-                    requester = sourceRequester(source),
-                    onFocused = { onSourceFocused(source) },
-                    onUpFromFirst = if (index == 0) {
-                        {
-                            runCatching { selectedProviderRequester().requestFocus() }
-                            Unit
-                        }
-                    } else null,
-                    onClick = { onPlay(source) },
+            },
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp),
+    ) {
+        itemsIndexed(
+            items = state.filteredSources,
+            key = { _, source -> sourceStableKey(source) },
+        ) { index, source ->
+            val providerLogoUrl = state.providerLogos[
+                sourceProviderKey(source).trim().lowercase()
+            ] ?: state.providerLogos[source.providerId.trim().lowercase()]
+            val cardModel = remember(
+                source,
+                providerLogoUrl,
+            ) {
+                source.toTvSourceCardModel(
+                    logoUrl = providerLogoUrl,
                 )
             }
+            SourceCard(
+                model = cardModel,
+                showEngineDetails = state.showEngineDetails,
+                requester = sourceRequester(source),
+                onFocused = { onSourceFocused(source) },
+                onUpFromFirst = if (index == 0) {
+                    {
+                        runCatching { selectedProviderRequester().requestFocus() }
+                        Unit
+                    }
+                } else null,
+                onClick = { onPlay(source) },
+            )
         }
     }
 }

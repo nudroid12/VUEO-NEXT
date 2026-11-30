@@ -1,17 +1,14 @@
 package com.vueo.tv.player
 
-import com.vueo.tv.ui.motion.TvCatalogVerticalScroll
 import android.view.KeyEvent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.runtime.key
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,8 +23,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
+import com.vueo.tv.ui.motion.TvFocusLazyColumn
+import com.vueo.tv.ui.motion.TvFocusLazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -215,55 +212,53 @@ internal fun VueoPlayerSourcesPanel(
                 )
             }
             Spacer(Modifier.height(12.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp).horizontalScroll(rememberScrollState()),
+            TvFocusLazyRow(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                tabs.forEachIndexed { index, provider ->
-                    key(provider) {
-                        var focused by remember { mutableStateOf(false) }
-                        val selected = provider == selectedProvider
-                        val shape = RoundedCornerShape(50)
-                        Text(
-                            text = provider?.substringAfterLast(" / ") ?: "All",
-                            color = if (selected) TvDesign.OnAccent else Color.White,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            modifier = Modifier.focusRequester(tabRequester(provider))
-                                .focusProperties {
-                                    up = refreshRequester
-                                    left = if (index > 0) tabRequester(tabs[index - 1]) else FocusRequester.Cancel
-                                    right = if (index < tabs.lastIndex) tabRequester(tabs[index + 1]) else FocusRequester.Cancel
-                                }
-                                .onFocusChanged {
-                                    focused = it.isFocused
-                                    if (it.isFocused) {
-                                        initialSourceFocus = false
-                                        selectedProvider = provider
-                                        onInteraction()
-                                    }
-                                }
-                                .onPreviewKeyEvent { event ->
-                                    if (event.nativeKeyEvent.keyCode == KeyEvent.KEYCODE_DPAD_DOWN) {
-                                        if (event.type == KeyEventType.KeyDown) {
-                                            onInteraction()
-                                            if (hasEnabledSource && event.nativeKeyEvent.repeatCount == 0) enterListRequest++
-                                        }
-                                        true
-                                    } else false
-                                }
-                                .clip(shape)
-                                .background(if (selected) TvDesign.Accent else if (focused) TvDesign.FocusSurface else TvDesign.SurfaceRaised)
-                                .border(if (focused) 2.dp else 1.dp, if (focused) TvDesign.Accent else Color.White.copy(alpha = .22f), shape)
-                                .clickable {
+                itemsIndexed(tabs, key = { _, provider -> provider?.let { "provider:$it" } ?: "all" }) { index, provider ->
+                    var focused by remember { mutableStateOf(false) }
+                    val selected = provider == selectedProvider
+                    val shape = RoundedCornerShape(50)
+                    Text(
+                        text = provider?.substringAfterLast(" / ") ?: "All",
+                        color = if (selected) TvDesign.OnAccent else Color.White,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        modifier = Modifier.focusRequester(tabRequester(provider))
+                            .focusProperties {
+                                up = refreshRequester
+                                if (index == 0) left = FocusRequester.Cancel
+                                if (index == tabs.lastIndex) right = FocusRequester.Cancel
+                            }
+                            .onFocusChanged {
+                                focused = it.isFocused
+                                if (it.isFocused) {
                                     initialSourceFocus = false
                                     selectedProvider = provider
                                     onInteraction()
                                 }
-                                .padding(horizontal = 12.dp, vertical = 7.dp),
-                        )
-                    }
+                            }
+                            .onPreviewKeyEvent { event ->
+                                if (event.nativeKeyEvent.keyCode == KeyEvent.KEYCODE_DPAD_DOWN) {
+                                    if (event.type == KeyEventType.KeyDown) {
+                                        onInteraction()
+                                        if (hasEnabledSource && event.nativeKeyEvent.repeatCount == 0) enterListRequest++
+                                    }
+                                    true
+                                } else false
+                            }
+                            .clip(shape)
+                            .background(if (selected) TvDesign.Accent else if (focused) TvDesign.FocusSurface else TvDesign.SurfaceRaised)
+                            .border(if (focused) 2.dp else 1.dp, if (focused) TvDesign.Accent else Color.White.copy(alpha = .22f), shape)
+                            .clickable {
+                                initialSourceFocus = false
+                                selectedProvider = provider
+                                onInteraction()
+                            }
+                            .padding(horizontal = 12.dp, vertical = 7.dp),
+                    )
                 }
             }
             Spacer(Modifier.height(12.dp))
@@ -350,25 +345,23 @@ internal fun VueoOptionList(
         Text("Nothing available for this stream.", color = Color.White.copy(alpha = .52f), fontSize = 12.sp)
         return
     }
-    TvCatalogVerticalScroll {
-        LazyColumn(
-            state = state,
-            modifier = Modifier.fillMaxHeight(maxHeightFraction),
-            verticalArrangement = Arrangement.spacedBy(7.dp),
-        ) {
-            itemsIndexed(options, key = { _, option -> option.key }) { index, option ->
-                VueoOptionRow(
-                    option = option,
-                    requester = requesterFor(index),
-                    topRequester = topRequester,
-                    blockUp = index == firstEnabledIndex,
-                    blockDown = index == lastEnabledIndex,
-                    sourceRows = sourceRows,
-                    onInteraction = onInteraction,
-                    onFocused = { onFocused(option) },
-                ) {
-                    onSelected(option)
-                }
+    TvFocusLazyColumn(
+        state = state,
+        modifier = Modifier.fillMaxHeight(maxHeightFraction),
+        verticalArrangement = Arrangement.spacedBy(7.dp),
+    ) {
+        itemsIndexed(options, key = { _, option -> option.key }) { index, option ->
+            VueoOptionRow(
+                option = option,
+                requester = requesterFor(index),
+                topRequester = topRequester,
+                blockUp = index == firstEnabledIndex,
+                blockDown = index == lastEnabledIndex,
+                sourceRows = sourceRows,
+                onInteraction = onInteraction,
+                onFocused = { onFocused(option) },
+            ) {
+                onSelected(option)
             }
         }
     }
@@ -620,7 +613,7 @@ internal fun VueoPlayerEpisodesPanel(
             VueoPanelHeader("Episodes", mediaTitle, Modifier.padding(horizontal = 8.dp))
             Spacer(Modifier.height(12.dp))
             if (seasons.size > 1) {
-                LazyRow(
+                TvFocusLazyRow(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
                     state = seasonListState,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -823,35 +816,33 @@ private fun VueoEpisodeList(
         }
     }
 
-    TvCatalogVerticalScroll {
-        LazyColumn(
-            state = state,
-            modifier = Modifier.fillMaxHeight(),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            contentPadding = PaddingValues(bottom = 12.dp),
-        ) {
-            itemsIndexed(episodes, key = { _, episode -> episode.id }) { index, episode ->
-                val selected = currentEpisode?.let {
-                    it.id == episode.id ||
-                        (it.season == episode.season && it.episode == episode.episode)
-                } == true
-                VueoEpisodeRow(
-                    episode = episode,
-                    alternateThumbnail = artwork[episode.season to episode.episode],
-                    fallbackBackground = fallbackBackground,
-                    fallbackPoster = fallbackPoster,
-                    onPrimaryArtworkFailed = { onPrimaryArtworkFailed(episode.season to episode.episode) },
-                    selected = selected,
-                    watched = (episode.season to episode.episode) in watchedEpisodeKeys,
-                    progress = episodeProgress[episode.season to episode.episode],
-                    requester = requesters[index],
-                    topRequester = topRequester,
-                    blockUp = index == 0,
-                    blockDown = index == episodes.lastIndex,
-                    onInteraction = onInteraction,
-                    onSelected = { onSelected(episode) },
-                )
-            }
+    TvFocusLazyColumn(
+        state = state,
+        modifier = Modifier.fillMaxHeight(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        contentPadding = PaddingValues(bottom = 12.dp),
+    ) {
+        itemsIndexed(episodes, key = { _, episode -> episode.id }) { index, episode ->
+            val selected = currentEpisode?.let {
+                it.id == episode.id ||
+                    (it.season == episode.season && it.episode == episode.episode)
+            } == true
+            VueoEpisodeRow(
+                episode = episode,
+                alternateThumbnail = artwork[episode.season to episode.episode],
+                fallbackBackground = fallbackBackground,
+                fallbackPoster = fallbackPoster,
+                onPrimaryArtworkFailed = { onPrimaryArtworkFailed(episode.season to episode.episode) },
+                selected = selected,
+                watched = (episode.season to episode.episode) in watchedEpisodeKeys,
+                progress = episodeProgress[episode.season to episode.episode],
+                requester = requesters[index],
+                topRequester = topRequester,
+                blockUp = index == 0,
+                blockDown = index == episodes.lastIndex,
+                onInteraction = onInteraction,
+                onSelected = { onSelected(episode) },
+            )
         }
     }
 }

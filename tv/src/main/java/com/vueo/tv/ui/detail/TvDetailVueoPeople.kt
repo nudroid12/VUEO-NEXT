@@ -1,7 +1,6 @@
 package com.vueo.tv.detail
 
 import com.vueo.tv.ui.motion.tvRowFocusScale
-import com.vueo.tv.ui.motion.tvRowHorizontalReveal
 import com.vueo.tv.ui.theme.TvTabMarkerHost
 import com.vueo.tv.ui.theme.tvTabMarker
 
@@ -10,10 +9,6 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -44,7 +39,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.withFrameNanos
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import androidx.compose.foundation.lazy.LazyRow
+import com.vueo.tv.ui.motion.TvFocusLazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -295,7 +290,7 @@ private fun VueoCastRow(
         visible.indices.associateWith { index -> if (index == 0) sectionRequester else FocusRequester() }
     }
 
-    LazyRow(
+    TvFocusLazyRow(
         state = listState,
         modifier = Modifier
             .fillMaxWidth()
@@ -426,36 +421,29 @@ private fun VueoRelatedRow(
         }
     }
 
-    val layoutDirection = LocalLayoutDirection.current
-    val density = androidx.compose.ui.platform.LocalDensity.current
     val paintInset = 4.dp
-    val horizontalReveal = tvRowHorizontalReveal(
-        insetPx = with(density) { paintInset.toPx() },
-        reversed = layoutDirection == LayoutDirection.Rtl,
-        )
-    CompositionLocalProvider(LocalBringIntoViewSpec provides horizontalReveal) {
-        Box(Modifier.fillMaxWidth()
-            .padding(start = VueoDetailHorizontalPadding - paintInset)
-            .clipToBounds()) {
-            LazyRow(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .focusRequester(sectionRequester)
-                    .onFocusChanged { rowFocused = it.hasFocus }
-                    .focusRestorer { requesters[0] ?: FocusRequester.Default }
-                    .focusGroup(),
-                contentPadding = PaddingValues(start = paintInset, end = 18.dp, top = 6.dp, bottom = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                itemsIndexed(visible, key = { _, item -> "${item.type}:${item.id}" }) { index, item ->
-                    VueoRelatedCard(
-                        item = item,
-                        requester = requesters.getValue(index),
-                        upRequester = upRequester,
-                        downRequester = downRequester,
-                        onOpen = { onOpen(item) },
-                    )
-                }
+    Box(Modifier.fillMaxWidth()
+        .padding(start = VueoDetailHorizontalPadding - paintInset)
+        .clipToBounds()) {
+        TvFocusLazyRow(
+            focusInset = paintInset,
+            modifier = Modifier
+                .fillMaxWidth()
+                .focusRequester(sectionRequester)
+                .onFocusChanged { rowFocused = it.hasFocus }
+                .focusRestorer { requesters[0] ?: FocusRequester.Default }
+                .focusGroup(),
+            contentPadding = PaddingValues(start = paintInset, end = 18.dp, top = 6.dp, bottom = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            itemsIndexed(visible, key = { _, item -> "${item.type}:${item.id}" }) { index, item ->
+                VueoRelatedCard(
+                    item = item,
+                    requester = requesters.getValue(index),
+                    upRequester = upRequester,
+                    downRequester = downRequester,
+                    onOpen = { onOpen(item) },
+                )
             }
         }
     }
@@ -654,7 +642,7 @@ internal fun VueoDetailCompanies(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         VueoDetailSectionTitle(title)
-        LazyRow(
+        TvFocusLazyRow(
             modifier = Modifier.fillMaxWidth(),
             contentPadding = PaddingValues(horizontal = VueoDetailHorizontalPadding, vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -891,7 +879,7 @@ TvTabMarkerHost {
                     val requesters = remember(mediaKey, active, companies, firstRequester) {
                         companies.take(14).indices.map { if (it == 0) firstRequester else FocusRequester() }
                     }
-                    LazyRow(
+                    TvFocusLazyRow(
                         state = if (active == VueoCompanyTab.PRODUCTION) productionListState else networkListState,
                         modifier = Modifier.fillMaxWidth().focusRestorer { firstRequester }.focusGroup(),
                         contentPadding = PaddingValues(horizontal = VueoDetailHorizontalPadding, vertical = 6.dp),

@@ -1,6 +1,5 @@
 package com.vueo.tv.detail
 
-import com.vueo.tv.ui.motion.tvRowHorizontalReveal
 import android.view.KeyEvent as AndroidKeyEvent
 import androidx.compose.foundation.BorderStroke
 import androidx.tv.material3.Card
@@ -25,7 +24,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListPrefetchStrategy
-import androidx.compose.foundation.lazy.LazyRow
+import com.vueo.tv.ui.motion.TvFocusLazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -36,8 +35,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -63,7 +60,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.vueo.shared.core.media.EpisodeItem
@@ -110,7 +106,7 @@ internal fun VueoDetailSeasonTabs(
             .padding(top = 6.dp, bottom = 2.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        LazyRow(
+        TvFocusLazyRow(
             state = listState,
             modifier = Modifier
                 .fillMaxWidth()
@@ -230,10 +226,6 @@ private fun VueoDetailEpisodeCards(
         releasedSeasonEpisodes.isNotEmpty() && releasedSeasonEpisodes.all { WatchedEpisodePolicy.contains(watchedEpisodeKeys, media, it) }
     }
     val layoutDirection = LocalLayoutDirection.current
-    // Same leading-edge reveal rule as Modern Home. The viewport already
-    // excludes the left margin, so its leading target is zero. LazyRow clamps
-    // at its natural end; only then does focus advance across the last cards.
-    val horizontalReveal = tvRowHorizontalReveal(reversed = layoutDirection == LayoutDirection.Rtl)
     val screenWidth = LocalConfiguration.current.screenWidthDp
     val cardWidth = when { screenWidth >= 1300 -> 400.dp; screenWidth >= 1000 -> 360.dp; screenWidth >= 760 -> 320.dp; else -> 280.dp }
     val cardHeight = when { screenWidth >= 1300 -> 263.dp; screenWidth >= 1000 -> 235.dp; screenWidth >= 760 -> 207.dp; else -> 179.dp }
@@ -272,74 +264,72 @@ private fun VueoDetailEpisodeCards(
             .padding(top = 2.dp, bottom = 8.dp),
         verticalArrangement = Arrangement.spacedBy(5.dp),
     ) {
-        CompositionLocalProvider(LocalBringIntoViewSpec provides horizontalReveal) {
-            Box(
-                modifier = Modifier.fillMaxWidth()
-                    .padding(start = VueoDetailHorizontalPadding)
-                    .clipToBounds(),
-            ) {
-            LazyRow(
-                    state = listState,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .onPreviewKeyEvent { event ->
-                            val native = event.nativeKeyEvent
-                            if (onRangeUp != null && native.keyCode == AndroidKeyEvent.KEYCODE_DPAD_UP) {
-                                if (native.action == AndroidKeyEvent.ACTION_DOWN && native.repeatCount == 0) onRangeUp()
+        Box(
+            modifier = Modifier.fillMaxWidth()
+                .padding(start = VueoDetailHorizontalPadding)
+                .clipToBounds(),
+        ) {
+            TvFocusLazyRow(
+                state = listState,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .onPreviewKeyEvent { event ->
+                        val native = event.nativeKeyEvent
+                        if (onRangeUp != null && native.keyCode == AndroidKeyEvent.KEYCODE_DPAD_UP) {
+                            if (native.action == AndroidKeyEvent.ACTION_DOWN && native.repeatCount == 0) onRangeUp()
+                            return@onPreviewKeyEvent true
+                        }
+                        val isHorizontalKey = native.keyCode == AndroidKeyEvent.KEYCODE_DPAD_LEFT ||
+                            native.keyCode == AndroidKeyEvent.KEYCODE_DPAD_RIGHT
+                        if (
+                            isHorizontalKey &&
+                            native.action == AndroidKeyEvent.ACTION_DOWN &&
+                            native.repeatCount > 0
+                        ) {
+                            val now = System.currentTimeMillis()
+                            if (now - lastHorizontalKeyRepeatTime < VueoEpisodeScrollRepeatThrottleMs) {
                                 return@onPreviewKeyEvent true
                             }
-                            val isHorizontalKey = native.keyCode == AndroidKeyEvent.KEYCODE_DPAD_LEFT ||
-                                native.keyCode == AndroidKeyEvent.KEYCODE_DPAD_RIGHT
-                            if (
-                                isHorizontalKey &&
-                                native.action == AndroidKeyEvent.ACTION_DOWN &&
-                                native.repeatCount > 0
-                            ) {
-                                val now = System.currentTimeMillis()
-                                if (now - lastHorizontalKeyRepeatTime < VueoEpisodeScrollRepeatThrottleMs) {
-                                    return@onPreviewKeyEvent true
-                                }
-                                lastHorizontalKeyRepeatTime = now
-                            }
-                            false
+                            lastHorizontalKeyRepeatTime = now
                         }
-                        .focusRequester(sectionRequester)
-                        .focusRestorer { requesters[focusId] ?: FocusRequester.Default }
-                        .focusGroup(),
-                    contentPadding = PaddingValues(end = 18.dp, top = 7.dp, bottom = 7.dp),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    itemsIndexed(episodes, key = { _, episode -> episode.id }, contentType = { _, _ -> "episode-card" }) { index, episode ->
-                        val progress = progressByEpisode[episode.season to episode.episode]
-                        VueoEpisodeCard(
-                            episode = episode,
-                            cardWidth = cardWidth,
-                            cardHeight = cardHeight,
-                            runtimeMinutes = media.runtimeMinutes,
-                            imdbRating = episodeRatings[episode.season to episode.episode],
-                            progress = progress,
-                            watched = WatchedEpisodePolicy.contains(watchedEpisodeKeys, media, episode),
-                            seasonWatched = seasonWatched,
-                            canMarkSeason = releasedSeasonEpisodes.isNotEmpty(),
-                            onManage = { wholeSeason, watched -> onManageEpisodes(if (wholeSeason) seasonEpisodes else listOf(episode), watched) },
-                            selected = selectedEpisode?.id == episode.id,
-                            requester = requesters.getValue(episode.id),
-                            upRequester = upRequester,
-                            downRequester = downRequester,
-                            onFocused = {
-                                VueoDetailFocusMemory.selectedSeason = episode.season
-                                VueoDetailFocusMemory.episodeId = episode.id
-                                onFocused(episode)
-                            },
-                            onOpen = { onOpen(episode) },
-                            onBoundary = { forward ->
-                                if ((forward && index == episodes.lastIndex) || (!forward && index == 0)) onBoundary?.invoke(forward) == true else false
-                            },
-                        )
+                        false
                     }
-                }
+                    .focusRequester(sectionRequester)
+                    .focusRestorer { requesters[focusId] ?: FocusRequester.Default }
+                    .focusGroup(),
+                contentPadding = PaddingValues(end = 18.dp, top = 7.dp, bottom = 7.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                itemsIndexed(episodes, key = { _, episode -> episode.id }, contentType = { _, _ -> "episode-card" }) { index, episode ->
+                    val progress = progressByEpisode[episode.season to episode.episode]
+                    VueoEpisodeCard(
+                        episode = episode,
+                        cardWidth = cardWidth,
+                        cardHeight = cardHeight,
+                        runtimeMinutes = media.runtimeMinutes,
+                        imdbRating = episodeRatings[episode.season to episode.episode],
+                        progress = progress,
+                        watched = WatchedEpisodePolicy.contains(watchedEpisodeKeys, media, episode),
+                        seasonWatched = seasonWatched,
+                        canMarkSeason = releasedSeasonEpisodes.isNotEmpty(),
+                        onManage = { wholeSeason, watched -> onManageEpisodes(if (wholeSeason) seasonEpisodes else listOf(episode), watched) },
+                        selected = selectedEpisode?.id == episode.id,
+                        requester = requesters.getValue(episode.id),
+                        upRequester = upRequester,
+                        downRequester = downRequester,
+                        onFocused = {
+                            VueoDetailFocusMemory.selectedSeason = episode.season
+                            VueoDetailFocusMemory.episodeId = episode.id
+                            onFocused(episode)
+                        },
+                        onOpen = { onOpen(episode) },
+                        onBoundary = { forward ->
+                            if ((forward && index == episodes.lastIndex) || (!forward && index == 0)) onBoundary?.invoke(forward) == true else false
+                        },
+                    )
                 }
             }
+        }
     }
 }
 

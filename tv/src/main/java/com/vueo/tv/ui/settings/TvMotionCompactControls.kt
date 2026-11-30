@@ -7,7 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
+import com.vueo.tv.ui.motion.TvFocusLazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Slider
@@ -65,7 +65,7 @@ internal fun TvMotionFloatingEntries(
         listOf("motion-group", "motion-style").forEach { id ->
             TvMotionCompactControl(byId.getValue(id), value, edit, requesters.getValue(id)) { focusedId = id }
         }
-        LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(3.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        TvFocusLazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(3.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             items(controls.filter { it.id !in setOf("motion-enabled", "motion-reduce", "motion-group", "motion-style") }, key = { it.id }) { entry ->
                 TvMotionCompactControl(entry, value, edit, requesters.getValue(entry.id)) { focusedId = entry.id }
             }

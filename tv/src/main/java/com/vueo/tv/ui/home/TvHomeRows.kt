@@ -1,5 +1,6 @@
 package com.vueo.tv.home
 
+import com.vueo.tv.ui.motion.tvCatalogFocusFrame
 import com.vueo.tv.ui.motion.TvCatalogMotion
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.platform.LocalContext
@@ -50,11 +51,6 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusProperties
@@ -941,35 +937,16 @@ private fun TvModernHomeRow(
                     .fillMaxWidth()
                     .padding(start = rowHorizontalPadding)
                     .clipToBounds()
-                    .drawWithContent {
-                        drawContent()
-                        if (!rowsLayout.fixedFocus || !rowHasFocus) return@drawWithContent
-                        val layout = rowState.layoutInfo
-                        val focusedItem = layout.visibleItemsInfo.firstOrNull { it.key == focusedCardKey }
-                            ?: return@drawWithContent
-                        val anchor = 0f
-                        // At the end of the row, use the focused card's projected
-                        // position after the remaining scroll distance is consumed.
-                        val last = layout.visibleItemsInfo.lastOrNull()
-                        val left = when {
-                            suppressRouteBringIntoView -> focusedItem.offset.toFloat()
-                            last?.index == layout.totalItemsCount - 1 -> {
-                                val remaining = (
-                                    last.offset + last.size - layout.viewportEndOffset + layout.afterContentPadding
-                                ).coerceAtLeast(0)
-                                maxOf(anchor, focusedItem.offset.toFloat() - remaining)
-                            }
-                            else -> anchor
-                        }
-                        val border = 2.dp.toPx()
-                        drawRoundRect(
-                            color = Color.White,
-                            topLeft = Offset(left + border / 2f, anchor + border / 2f),
-                            size = Size(focusedItem.size - border, cardHeight.toPx() - border),
-                            cornerRadius = CornerRadius(11.dp.toPx()),
-                            style = Stroke(border),
-                        )
-                    },
+                    .tvCatalogFocusFrame(
+                        state = rowState,
+                        focusedItemKey = { if (rowsLayout.fixedFocus && rowHasFocus) focusedCardKey else null },
+                        horizontal = true,
+                        anchor = 0.dp,
+                        crossInset = 0.dp,
+                        crossSize = cardHeight,
+                        homePositioning = true,
+                        keepCurrentPosition = { suppressRouteBringIntoView },
+                    ),
             ) {
                 LazyRow(
                     state = rowState,
