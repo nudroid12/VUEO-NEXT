@@ -1,6 +1,7 @@
 package com.vueo.tv.detail
 
-import com.vueo.tv.ui.motion.TvCatalogMotion
+import com.vueo.tv.ui.motion.tvRowFocusScale
+import com.vueo.tv.ui.motion.tvRowHorizontalReveal
 import com.vueo.tv.ui.theme.TvTabMarkerHost
 import com.vueo.tv.ui.theme.tvTabMarker
 
@@ -428,12 +429,10 @@ private fun VueoRelatedRow(
     val layoutDirection = LocalLayoutDirection.current
     val density = androidx.compose.ui.platform.LocalDensity.current
     val paintInset = 4.dp
-    val horizontalReveal = remember(layoutDirection, density) {
-        TvCatalogMotion.horizontalReveal(
-            insetPx = with(density) { paintInset.toPx() },
-            reversed = layoutDirection == LayoutDirection.Rtl,
+    val horizontalReveal = tvRowHorizontalReveal(
+        insetPx = with(density) { paintInset.toPx() },
+        reversed = layoutDirection == LayoutDirection.Rtl,
         )
-    }
     CompositionLocalProvider(LocalBringIntoViewSpec provides horizontalReveal) {
         Box(Modifier.fillMaxWidth()
             .padding(start = VueoDetailHorizontalPadding - paintInset)
@@ -472,7 +471,7 @@ private fun VueoRelatedCard(
 ) {
     var focused by remember(item.id, item.type) { mutableStateOf(false) }
     val scale by animateFloatAsState(
-        targetValue = if (focused) tvTunedFocusScale(1.02f) else 1f,
+        targetValue = if (focused) tvRowFocusScale(1.02f) else 1f,
         animationSpec = tvFocusSpec(focused),
         label = "detail39RelatedScale",
     )
@@ -680,7 +679,7 @@ private fun VueoCompanyCard(
 ) {
     var focused by remember(company.name) { mutableStateOf(false) }
     val scale by animateFloatAsState(
-        targetValue = if (focused) tvTunedFocusScale(1.03f) else 1f,
+        targetValue = if (focused) tvRowFocusScale(1.03f) else 1f,
         animationSpec = tvFocusSpec(focused),
         label = "detail39CompanyScale",
     )

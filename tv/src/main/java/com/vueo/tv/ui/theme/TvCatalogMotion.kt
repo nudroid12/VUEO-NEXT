@@ -1,5 +1,7 @@
 package com.vueo.tv.ui.motion
 
+import com.vueo.tv.home.TvHomeFocusPreferences
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.spring
@@ -57,11 +59,31 @@ internal object TvCatalogMotion {
 }
 
 @Composable
+internal fun tvFixedRowFocus(): Boolean =
+    TvHomeFocusPreferences.isFixed(LocalContext.current)
+
+@Composable
+internal fun tvRowFocusScale(scale: Float): Float =
+    if (tvFixedRowFocus()) 1f else tvTunedFocusScale(scale)
+
+@Composable
+@OptIn(ExperimentalFoundationApi::class)
+internal fun tvRowHorizontalReveal(insetPx: Float = 0f, reversed: Boolean = false): BringIntoViewSpec {
+    val fallback = LocalBringIntoViewSpec.current
+    val fixed = tvFixedRowFocus()
+    return remember(fixed, fallback, insetPx, reversed) {
+        if (fixed) TvCatalogMotion.horizontalReveal(insetPx, reversed) else fallback
+    }
+}
+
+@Composable
 @OptIn(ExperimentalFoundationApi::class)
 @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
 internal fun tvCatalogFocusScroll(): ProvidedValue<BringIntoViewSpec> {
     val parent = LocalBringIntoViewSpec.current
-    val reveal = remember(parent) {
+    val fixed = tvFixedRowFocus()
+    val reveal = remember(parent, fixed) {
+        if (!fixed) return@remember parent
         val leading = TvCatalogMotion.horizontalReveal()
         object : BringIntoViewSpec by leading {
             override val scrollAnimationSpec = parent.scrollAnimationSpec
@@ -75,6 +97,9 @@ internal fun tvCatalogFocusScroll(): ProvidedValue<BringIntoViewSpec> {
 internal fun TvCatalogVerticalScroll(content: @Composable () -> Unit) {
     val parent = LocalBringIntoViewSpec.current
     val topInset = with(LocalDensity.current) { TvCatalogMotion.verticalInset.toPx() }
-    val reveal = remember(parent, topInset) { TvCatalogMotion.verticalReveal(topInset, parent) }
+    val fixed = tvFixedRowFocus()
+    val reveal = remember(parent, topInset, fixed) {
+        if (fixed) TvCatalogMotion.verticalReveal(topInset, parent) else parent
+    }
     CompositionLocalProvider(LocalBringIntoViewSpec provides reveal, content = content)
 }

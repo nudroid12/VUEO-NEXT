@@ -1,5 +1,6 @@
 package com.vueo.tv.player
 
+import com.vueo.tv.ui.motion.tvRowFocusScale
 import com.vueo.tv.ui.motion.*
 import android.view.KeyEvent
 import androidx.compose.animation.core.animateFloatAsState
@@ -933,7 +934,7 @@ internal fun VueoSubtitleColumnTitle(title: String) {
 @Composable
 private fun subtitleWorkspaceFocusScale(focused: Boolean): Float {
     val scale by animateFloatAsState(
-        targetValue = if (focused) tvTunedFocusScale(1.04f) else 1f,
+        targetValue = if (focused) tvRowFocusScale(1.04f) else 1f,
         animationSpec = tvFocusSpec(focused),
         label = "subtitleWorkspaceFocusScale",
     )

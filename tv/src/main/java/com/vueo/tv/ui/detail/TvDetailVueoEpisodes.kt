@@ -1,6 +1,6 @@
 package com.vueo.tv.detail
 
-import com.vueo.tv.ui.motion.TvCatalogMotion
+import com.vueo.tv.ui.motion.tvRowHorizontalReveal
 import android.view.KeyEvent as AndroidKeyEvent
 import androidx.compose.foundation.BorderStroke
 import androidx.tv.material3.Card
@@ -233,9 +233,7 @@ private fun VueoDetailEpisodeCards(
     // Same leading-edge reveal rule as Modern Home. The viewport already
     // excludes the left margin, so its leading target is zero. LazyRow clamps
     // at its natural end; only then does focus advance across the last cards.
-    val horizontalReveal = remember(layoutDirection) {
-        TvCatalogMotion.horizontalReveal(reversed = layoutDirection == LayoutDirection.Rtl)
-    }
+    val horizontalReveal = tvRowHorizontalReveal(reversed = layoutDirection == LayoutDirection.Rtl)
     val screenWidth = LocalConfiguration.current.screenWidthDp
     val cardWidth = when { screenWidth >= 1300 -> 400.dp; screenWidth >= 1000 -> 360.dp; screenWidth >= 760 -> 320.dp; else -> 280.dp }
     val cardHeight = when { screenWidth >= 1300 -> 263.dp; screenWidth >= 1000 -> 235.dp; screenWidth >= 760 -> 207.dp; else -> 179.dp }

@@ -1,5 +1,6 @@
 package com.vueo.tv.detail
 
+import com.vueo.tv.ui.motion.tvFixedRowFocus
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.platform.LocalDensity
@@ -103,8 +104,13 @@ internal fun TvDetailPresentation(
     }
     val detailInsetPx = with(LocalDensity.current) { TvCatalogMotion.verticalInset.toPx() }
     val parentReveal = LocalBringIntoViewSpec.current
-    val detailBringIntoView = remember(mediaKey, detailInsetPx, parentReveal) {
-        TvCatalogMotion.verticalReveal(detailInsetPx, parentReveal) { movingBetweenSections || heroFocused }
+    val fixed = tvFixedRowFocus()
+    val detailBringIntoView = remember(mediaKey, detailInsetPx, parentReveal, fixed) {
+        if (fixed) {
+            TvCatalogMotion.verticalReveal(detailInsetPx, parentReveal) { movingBetweenSections || heroFocused }
+        } else {
+            parentReveal
+        }
     }
 
     val playRequester = remember(mediaKey) { FocusRequester() }

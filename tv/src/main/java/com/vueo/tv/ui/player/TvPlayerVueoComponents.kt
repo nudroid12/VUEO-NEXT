@@ -1,5 +1,6 @@
 package com.vueo.tv.player
 
+import com.vueo.tv.ui.motion.tvRowFocusScale
 import com.vueo.tv.ui.motion.*
 import android.view.KeyEvent
 import androidx.compose.animation.core.LinearEasing
@@ -208,7 +209,7 @@ internal fun VueoPlayerTopAction(
     var hasFocus by remember(requester) { mutableStateOf(false) }
     val focused = hasFocus && acceptsInput
     val scale by animateFloatAsState(
-        targetValue = if (focused && enabled) tvTunedFocusScale(1.08f) else 1f,
+        targetValue = if (focused && enabled) tvRowFocusScale(1.08f) else 1f,
         animationSpec = tvFocusSpec(focused),
         label = "playerTopActionScale",
     )
@@ -276,7 +277,7 @@ internal fun VueoPlayerPillAction(
     var hasFocus by remember(requester) { mutableStateOf(false) }
     val focused = hasFocus && acceptsInput
     val scale by animateFloatAsState(
-        targetValue = if (focused) tvTunedFocusScale(1.035f) else 1f,
+        targetValue = if (focused) tvRowFocusScale(1.035f) else 1f,
         animationSpec = tvFocusSpec(focused),
         label = "playerPillActionScale",
     )
