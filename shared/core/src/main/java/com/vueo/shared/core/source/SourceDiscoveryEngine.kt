@@ -817,6 +817,7 @@ class SourceDiscoveryEngine(
                 mediaYear = item.releaseInfo,
                 mediaExternalId = item.id,
                 mediaOriginalLanguage = item.originalLanguage,
+                specialEpisode = request.episode?.takeIf { it.season == 0 },
                 animeContent = com.vueo.shared.core.media.AnimeMediaPolicy.isAnime(item),
                 providerNameFilter = request.sourceProviderName,
                 onScanBudget = onScanBudget,

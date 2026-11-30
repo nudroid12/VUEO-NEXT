@@ -52,6 +52,9 @@ object AnimeIdResolver {
             if (knownTmdbId != null && knownTmdbId != tmdb) return Result(reason = "metadata and anime mapping TMDB IDs disagree")
             if (movie) return Result(tmdbId = tmdb, reason = "ANIME_ID")
             if (episode == null || episode.episode <= 0) return Result(reason = "no selected anime episode")
+            // Season zero Specials use their catalogue title instead of requiring an air-date match.
+            // The series identity above still has to match the exact anime ID.
+            if (episode.season == 0) return Result(tmdb, 0, episode.episode, "ANIME_SPECIAL")
             val season = row.optString("themoviedb-season").toIntOrNull()?.takeIf { it >= 0 }
                 ?: return Result(reason = "no explicit TMDB season mapping")
             if (apiKey.isBlank()) return Result(reason = "TMDB API key required to verify anime episode coordinates")

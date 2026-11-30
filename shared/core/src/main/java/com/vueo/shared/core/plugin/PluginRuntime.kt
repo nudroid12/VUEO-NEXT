@@ -1,5 +1,6 @@
 package com.vueo.shared.core.plugin
 
+import com.vueo.shared.core.media.EpisodeItem
 import android.app.ActivityManager
 import android.content.Context
 import com.dokar.quickjs.binding.asyncFunction
@@ -194,6 +195,7 @@ suspend fun discoverProgressive(
     mediaYear: String? = null,
     mediaExternalId: String? = null,
     mediaOriginalLanguage: String? = null,
+    specialEpisode: EpisodeItem? = null,
     forceRefresh: Boolean = false,
     animeContent: Boolean = false,
     providerNameFilter: String? = null,
@@ -298,8 +300,21 @@ suspend fun discoverProgressive(
                 providerNameFilter = providerNameFilter,
             )
 
-        // Anime scheduling/targets cannot reuse a non-anime in-flight result.
-        val cacheKey = baseCacheKey + ":anime=$animeContent"
+        val specialMetadata = specialEpisode?.takeIf { it.season == 0 }?.let {
+            JSONObject()
+                .put("season", it.season)
+                .put("episode", it.episode)
+                .put("episodeId", it.id)
+                .put("episodeTitle", it.title.trim())
+                .put("seriesTitle", mediaTitle.orEmpty().trim())
+                .put("seriesOriginalTitle", mediaOriginalTitle.orEmpty().trim())
+                .put("seriesAliases", JSONArray(mediaAliases))
+                .toString()
+        }
+
+        // Keep in-flight scans for different Special metadata separate.
+        val cacheKey = baseCacheKey + ":anime=$animeContent" +
+            (specialMetadata?.let { ":special=$it" } ?: "")
 
         if (forceRefresh) {
             PluginRuntimeCache.invalidate(cacheKey)
@@ -462,6 +477,7 @@ suspend fun discoverProgressive(
                                                             runtimeDiagnosticScanId,
                                                         discoveryContextBroker =
                                                             discoveryContextBroker,
+                                                        specialMetadata = specialMetadata,
                                                     ).also { providerRun ->
                                                         RuntimeDiagnostics.finishProvider(
                                                             token = providerDiagnosticToken,
@@ -854,6 +870,7 @@ private fun emptyDiscoveryResult():
         episode: Int?,
         runtimeDiagnosticScanId: Long,
         discoveryContextBroker: PluginDiscoveryContextBroker,
+        specialMetadata: String?,
     ): ProviderRun {
         val started =
             System.nanoTime()
@@ -1383,6 +1400,7 @@ private fun emptyDiscoveryResult():
                                 season,
                             episode =
                                 episode,
+                            specialMetadata = specialMetadata,
                         ),
                         filename =
                             "${provider.id}.js",
@@ -1464,6 +1482,7 @@ private fun emptyDiscoveryResult():
         mediaType: String,
         season: Int?,
         episode: Int?,
+        specialMetadata: String?,
     ): String {
         val safeTmdbId =
             JSONObject.quote(
@@ -1482,6 +1501,14 @@ private fun emptyDiscoveryResult():
         val episodeValue =
             episode?.toString()
                 ?: "null"
+
+        // getStreams retains its four-argument call for ordinary episodes.
+        val specialArgument = specialMetadata?.let {
+            val literal = JSONObject.quote(it)
+                .replace("\u2028", "\\u2028")
+                .replace("\u2029", "\\u2029")
+            ", JSON.parse($literal)"
+        }.orEmpty()
 
         return """
             globalThis.window = globalThis;
@@ -3567,7 +3594,7 @@ private fun emptyDiscoveryResult():
                   ${safeTmdbId},
                   ${safeMediaType},
                   ${seasonValue},
-                  ${episodeValue}
+                  ${episodeValue}${specialArgument}
                 )
               );
 
