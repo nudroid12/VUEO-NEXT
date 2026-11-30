@@ -613,10 +613,10 @@ internal fun VueoDetailRelatedSection(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 15.dp, bottom = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(5.dp),
+            .padding(top = 7.dp, bottom = 6.dp),
     ) {
         VueoDetailSectionTitle("More Like This")
+        Spacer(Modifier.height(5.dp))
         VueoRelatedRow(
             items = items,
             sectionRequester = sectionRequester,
@@ -624,6 +624,7 @@ internal fun VueoDetailRelatedSection(
             downRequester = null,
             onOpen = onOpen,
         )
+        Spacer(Modifier.height(1.dp))
         Row(
             modifier = Modifier
                 .fillMaxWidth()
