@@ -209,10 +209,7 @@ internal fun VueoPlayerTopAction(
     val focused = hasFocus && acceptsInput
     val scale by animateFloatAsState(
         targetValue = if (focused && enabled) tvTunedFocusScale(1.08f) else 1f,
-        animationSpec = tvTunedSpec(TvMotionGroup.FOCUS, focused, tween(
-            durationMillis = if (focused) TvMotion.FOCUS_IN_MS else TvMotion.FOCUS_OUT_MS,
-            easing = TvMotion.EaseOut,
-        )),
+        animationSpec = tvFocusSpec(focused),
         label = "playerTopActionScale",
     )
     Box(
@@ -280,10 +277,7 @@ internal fun VueoPlayerPillAction(
     val focused = hasFocus && acceptsInput
     val scale by animateFloatAsState(
         targetValue = if (focused) tvTunedFocusScale(1.035f) else 1f,
-        animationSpec = tvTunedSpec(TvMotionGroup.FOCUS, focused, tween(
-            durationMillis = if (focused) TvMotion.FOCUS_IN_MS else TvMotion.FOCUS_OUT_MS,
-            easing = TvMotion.EaseOut,
-        )),
+        animationSpec = tvFocusSpec(focused),
         label = "playerPillActionScale",
     )
     val shape = RoundedCornerShape(18.dp)

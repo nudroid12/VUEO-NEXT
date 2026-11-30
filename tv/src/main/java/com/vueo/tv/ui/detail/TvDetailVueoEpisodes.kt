@@ -1,5 +1,6 @@
 package com.vueo.tv.detail
 
+import com.vueo.tv.ui.motion.TvCatalogRevealSpec
 import android.view.KeyEvent as AndroidKeyEvent
 import androidx.compose.foundation.BorderStroke
 import androidx.tv.material3.Card
@@ -36,7 +37,6 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.runtime.LaunchedEffect
@@ -65,7 +65,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import kotlin.math.abs
 import androidx.compose.ui.unit.sp
 import com.vueo.shared.core.media.EpisodeItem
 import com.vueo.shared.core.media.MediaItem
@@ -235,23 +234,7 @@ private fun VueoDetailEpisodeCards(
     // excludes the left margin, so its leading target is zero. LazyRow clamps
     // at its natural end; only then does focus advance across the last cards.
     val horizontalReveal = remember(layoutDirection) {
-        val rtl = layoutDirection == LayoutDirection.Rtl
-        object : BringIntoViewSpec {
-            override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
-                if (containerSize <= 0f || size <= 0f) return 0f
-                val childSize = abs(size)
-                return if (rtl) {
-                    val initialTarget = containerSize
-                    val target = if (childSize <= containerSize && initialTarget < childSize) childSize else initialTarget
-                    (offset + size) - target
-                } else {
-                    val initialTarget = 0f
-                    val available = containerSize - initialTarget
-                    val target = if (childSize <= containerSize && available < childSize) containerSize - childSize else initialTarget
-                    offset - target
-                }
-            }
-        }
+        TvCatalogRevealSpec(reversed = layoutDirection == LayoutDirection.Rtl)
     }
     val screenWidth = LocalConfiguration.current.screenWidthDp
     val cardWidth = when { screenWidth >= 1300 -> 400.dp; screenWidth >= 1000 -> 360.dp; screenWidth >= 760 -> 320.dp; else -> 280.dp }

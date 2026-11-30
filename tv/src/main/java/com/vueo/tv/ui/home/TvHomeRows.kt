@@ -1,18 +1,17 @@
 package com.vueo.tv.home
 
+import com.vueo.tv.ui.motion.TvCatalogRevealSpec
+import com.vueo.tv.ui.motion.TvCatalogMotion
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.layout.LocalPinnableContainer
 import com.vueo.tv.ui.tvPrefetchImage
 import androidx.compose.ui.unit.Density
-import androidx.compose.animation.core.AnimationSpec
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
-import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -94,9 +93,6 @@ private inline fun traceHome(build: () -> String) {
         PerformanceDiagnostics.captureRuntimeEvent(build())
     }
 }
-
-// Nuvio Smooth Focus Scroll uses 180 as spring stiffness, not duration.
-private val HomeHorizontalFocusSpring = spring<Float>(dampingRatio = 0.95f, stiffness = 180f)
 
 private val ContinueWatchingWidth = 210.dp
 private val ContinueWatchingHeight = 119.dp
@@ -264,20 +260,10 @@ internal fun TvModernHomeRows(
     }
 
     val density = LocalDensity.current
-    val defaultBringIntoViewSpec = LocalBringIntoViewSpec.current
     val suspendVerticalAlignment by rememberUpdatedState(routeReturnPending || fastVerticalScrolling)
-    val verticalBringIntoViewSpec = remember(density, defaultBringIntoViewSpec, verticalState) {
-        val topInset = with(density) { 40.dp.toPx() }
-        @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
-        object : BringIntoViewSpec {
-            override val scrollAnimationSpec = defaultBringIntoViewSpec.scrollAnimationSpec
-
-            override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
-                if (suspendVerticalAlignment || kotlin.math.abs(offset - topInset) < 1f) return 0f
-                val distance = offset - topInset
-                if (distance < 0f && !verticalState.canScrollBackward) return 0f
-                return distance
-            }
+    val verticalBringIntoViewSpec = remember(density, verticalState) {
+        TvCatalogRevealSpec(insetPx = with(density) { TvCatalogMotion.verticalInset.toPx() }) { distance ->
+            suspendVerticalAlignment || (distance < 0f && !verticalState.canScrollBackward)
         }
     }
 
@@ -733,16 +719,7 @@ private fun TvModernHomeRow(
 
     val isContinueWatching = row.kind == TvHomeRowKind.CONTINUE_WATCHING
     val horizontalBringIntoViewSpec = remember {
-        @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
-        object : BringIntoViewSpec {
-            override val scrollAnimationSpec: AnimationSpec<Float> = HomeHorizontalFocusSpring
-
-            override fun calculateScrollDistance(
-                offset: Float,
-                size: Float,
-                containerSize: Float,
-            ): Float = if (suppressRouteBringIntoView) 0f else offset
-        }
+        TvCatalogRevealSpec { suppressRouteBringIntoView }
     }
 
     val context = LocalContext.current.applicationContext

@@ -1,10 +1,8 @@
 package com.vueo.tv.ui.theme
 
+import com.vueo.tv.ui.motion.tvFocusSpec
 import com.vueo.tv.ui.TvDesign
 
-import com.vueo.tv.ui.motion.TvMotionGroup
-import com.vueo.tv.ui.motion.tvTunedSpec
-import com.vueo.tv.ui.motion.TvMotion
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
@@ -47,9 +45,7 @@ internal fun TvTabMarkerHost(content: @Composable () -> Unit) {
     var initialized by remember { mutableStateOf(false) }
     SideEffect { if (ready) initialized = true }
     val markerWidth = (selected?.width ?: 0f) * .65f
-    val spec = if (initialized) tvTunedSpec(
-        TvMotionGroup.TABS, true, tween<Float>(160, easing = TvMotion.EaseOut),
-    ) else tween<Float>(0)
+    val spec = if (initialized) tvFocusSpec() else tween<Float>(0)
     val x by animateFloatAsState(
         (selected?.left ?: 0f) - (host?.left ?: 0f) + ((selected?.width ?: 0f) - markerWidth) / 2f,
         spec, label = "tabMarkerX")

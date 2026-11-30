@@ -3,8 +3,6 @@ package com.vueo.tv.player
 import com.vueo.tv.ui.motion.*
 import android.view.KeyEvent
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -936,7 +934,7 @@ internal fun VueoSubtitleColumnTitle(title: String) {
 private fun subtitleWorkspaceFocusScale(focused: Boolean): Float {
     val scale by animateFloatAsState(
         targetValue = if (focused) tvTunedFocusScale(1.04f) else 1f,
-        animationSpec = tvTunedSpec(TvMotionGroup.FOCUS, focused, tween(durationMillis = 150, easing = FastOutSlowInEasing)),
+        animationSpec = tvFocusSpec(focused),
         label = "subtitleWorkspaceFocusScale",
     )
     return scale

@@ -3,8 +3,6 @@ package com.vueo.tv.player
 import android.view.KeyEvent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.gestures.BringIntoViewSpec
-import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.runtime.key
 import androidx.compose.runtime.withFrameNanos
@@ -40,7 +38,6 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.Text
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -217,7 +214,6 @@ internal fun VueoPlayerSourcesPanel(
                 )
             }
             Spacer(Modifier.height(12.dp))
-            VueoVisibleItems {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp).horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -268,7 +264,6 @@ internal fun VueoPlayerSourcesPanel(
                         )
                     }
                 }
-            }
             }
             Spacer(Modifier.height(12.dp))
 
@@ -354,25 +349,23 @@ internal fun VueoOptionList(
         Text("Nothing available for this stream.", color = Color.White.copy(alpha = .52f), fontSize = 12.sp)
         return
     }
-    VueoVisibleItems {
-        LazyColumn(
-            state = state,
-            modifier = Modifier.fillMaxHeight(maxHeightFraction),
-            verticalArrangement = Arrangement.spacedBy(7.dp),
-        ) {
-            itemsIndexed(options, key = { _, option -> option.key }) { index, option ->
-                VueoOptionRow(
-                    option = option,
-                    requester = requesterFor(index),
-                    topRequester = topRequester,
-                    blockUp = index == firstEnabledIndex,
-                    blockDown = index == lastEnabledIndex,
-                    sourceRows = sourceRows,
-                    onInteraction = onInteraction,
-                    onFocused = { onFocused(option) },
-                ) {
-                    onSelected(option)
-                }
+    LazyColumn(
+        state = state,
+        modifier = Modifier.fillMaxHeight(maxHeightFraction),
+        verticalArrangement = Arrangement.spacedBy(7.dp),
+    ) {
+        itemsIndexed(options, key = { _, option -> option.key }) { index, option ->
+            VueoOptionRow(
+                option = option,
+                requester = requesterFor(index),
+                topRequester = topRequester,
+                blockUp = index == firstEnabledIndex,
+                blockDown = index == lastEnabledIndex,
+                sourceRows = sourceRows,
+                onInteraction = onInteraction,
+                onFocused = { onFocused(option) },
+            ) {
+                onSelected(option)
             }
         }
     }
@@ -624,7 +617,6 @@ internal fun VueoPlayerEpisodesPanel(
             VueoPanelHeader("Episodes", mediaTitle, Modifier.padding(horizontal = 8.dp))
             Spacer(Modifier.height(12.dp))
             if (seasons.size > 1) {
-                VueoLeadingTabs {
                 LazyRow(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
                     state = seasonListState,
@@ -649,7 +641,6 @@ internal fun VueoPlayerEpisodesPanel(
                             selectedSeason = season
                         }
                     }
-                }
                 }
                 Spacer(Modifier.height(12.dp))
             }
@@ -829,46 +820,33 @@ private fun VueoEpisodeList(
         }
     }
 
-    // Keep the focused row at the top, matching Details' leading-edge reveal.
-    // LazyColumn clamps at the end before focus moves down the remaining rows.
-    val episodeReveal = remember {
-        object : BringIntoViewSpec {
-            override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
-                if (containerSize <= 0f || size <= 0f) return 0f
-                return offset
-            }
-        }
-    }
-    CompositionLocalProvider(LocalBringIntoViewSpec provides episodeReveal) {
-
-        LazyColumn(
-            state = state,
-            modifier = Modifier.fillMaxHeight(),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            contentPadding = PaddingValues(bottom = 12.dp),
-        ) {
-            itemsIndexed(episodes, key = { _, episode -> episode.id }) { index, episode ->
-                val selected = currentEpisode?.let {
-                    it.id == episode.id ||
-                        (it.season == episode.season && it.episode == episode.episode)
-                } == true
-                VueoEpisodeRow(
-                    episode = episode,
-                    alternateThumbnail = artwork[episode.season to episode.episode],
-                    fallbackBackground = fallbackBackground,
-                    fallbackPoster = fallbackPoster,
-                    onPrimaryArtworkFailed = { onPrimaryArtworkFailed(episode.season to episode.episode) },
-                    selected = selected,
-                    watched = (episode.season to episode.episode) in watchedEpisodeKeys,
-                    progress = episodeProgress[episode.season to episode.episode],
-                    requester = requesters[index],
-                    topRequester = topRequester,
-                    blockUp = index == 0,
-                    blockDown = index == episodes.lastIndex,
-                    onInteraction = onInteraction,
-                    onSelected = { onSelected(episode) },
-                )
-            }
+    LazyColumn(
+        state = state,
+        modifier = Modifier.fillMaxHeight(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        contentPadding = PaddingValues(bottom = 12.dp),
+    ) {
+        itemsIndexed(episodes, key = { _, episode -> episode.id }) { index, episode ->
+            val selected = currentEpisode?.let {
+                it.id == episode.id ||
+                    (it.season == episode.season && it.episode == episode.episode)
+            } == true
+            VueoEpisodeRow(
+                episode = episode,
+                alternateThumbnail = artwork[episode.season to episode.episode],
+                fallbackBackground = fallbackBackground,
+                fallbackPoster = fallbackPoster,
+                onPrimaryArtworkFailed = { onPrimaryArtworkFailed(episode.season to episode.episode) },
+                selected = selected,
+                watched = (episode.season to episode.episode) in watchedEpisodeKeys,
+                progress = episodeProgress[episode.season to episode.episode],
+                requester = requesters[index],
+                topRequester = topRequester,
+                blockUp = index == 0,
+                blockDown = index == episodes.lastIndex,
+                onInteraction = onInteraction,
+                onSelected = { onSelected(episode) },
+            )
         }
     }
 }
@@ -1133,37 +1111,6 @@ private fun VueoPanelTextAction(
 }
 
 
-
-/** Leading-edge focus reveal, naturally clamped at the last tab. */
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun VueoLeadingTabs(content: @Composable () -> Unit) {
-    val reveal = remember {
-        object : BringIntoViewSpec {
-            override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float =
-                if (containerSize > 0f && size > 0f) offset else 0f
-        }
-    }
-    CompositionLocalProvider(LocalBringIntoViewSpec provides reveal, content = content)
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun VueoVisibleItems(content: @Composable () -> Unit) {
-    val reveal = remember {
-        object : BringIntoViewSpec {
-            override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float =
-                when {
-                    containerSize <= 0f || size <= 0f -> 0f
-                    offset < 0f && offset + size > containerSize -> 0f
-                    offset < 0f -> offset
-                    offset + size > containerSize -> offset + size - containerSize
-                    else -> 0f
-                }
-        }
-    }
-    CompositionLocalProvider(LocalBringIntoViewSpec provides reveal, content = content)
-}
 
 @Composable
 internal fun VueoPanelHeader(title: String, context: String, modifier: Modifier = Modifier) {

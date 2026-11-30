@@ -22,7 +22,6 @@ import androidx.activity.compose.BackHandler
 import com.vueo.tv.ui.motion.*
 import androidx.compose.animation.core.animateFloatAsState
 import android.os.SystemClock
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -30,7 +29,6 @@ import androidx.compose.foundation.relocation.BringIntoViewResponder
 import androidx.compose.foundation.relocation.bringIntoViewResponder
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.foundation.focusGroup
-import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
@@ -103,16 +101,9 @@ internal fun TvDetailPresentation(
             override suspend fun bringChildIntoView(localRect: () -> Rect?) { }
         }
     }
-    val detailBringIntoView = remember(mediaKey) {
-        object : BringIntoViewSpec {
-            override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float = when {
-                movingBetweenSections || heroFocused -> 0f
-                containerSize <= 0f || size <= 0f -> 0f
-                size >= containerSize -> 0f
-                else -> offset - (containerSize * .42f - size / 2f)
-                    .coerceIn(0f, containerSize - size)
-            }
-        }
+    val detailInsetPx = with(LocalDensity.current) { TvCatalogMotion.verticalInset.toPx() }
+    val detailBringIntoView = remember(mediaKey, detailInsetPx) {
+        TvCatalogRevealSpec(insetPx = detailInsetPx) { movingBetweenSections || heroFocused }
     }
 
     val playRequester = remember(mediaKey) { FocusRequester() }
@@ -403,7 +394,7 @@ internal fun TvDetailPresentation(
                                         val distance = section.offset + contentTop + contentHeight / 2f - viewportCenter
                                         if (kotlin.math.abs(distance) > 1f) {
                                             listState.animateScrollBy(distance,
-                                                animationSpec = spring(dampingRatio = .95f, stiffness = 180f))
+                                                animationSpec = TvCatalogMotion.scrollAnimation())
                                         }
                                     }
                                 } finally {
@@ -503,7 +494,7 @@ private fun TvDetailSynopsisPanel(synopsis: String, requester: FocusRequester, a
                     else -> return@onPreviewKeyEvent false
                 }
                 if (active && event.type == KeyEventType.KeyDown) {
-                    scope.launch { scroll.scrollBy(direction * scrollStep) }
+                    scope.launch { scroll.animateScrollBy(direction * scrollStep, TvCatalogMotion.scrollAnimation()) }
                 }
                 true
             }

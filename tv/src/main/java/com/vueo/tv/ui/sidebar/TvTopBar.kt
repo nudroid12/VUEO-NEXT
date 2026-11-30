@@ -378,10 +378,7 @@ private fun SidebarNavigationItem(
             selected && !expanded -> tvTunedFocusScale(1.07f)
             else -> 1f
         },
-        animationSpec = tvTunedSpec(TvMotionGroup.FOCUS, focused, tween(
-            durationMillis = if (focused) TvMotion.FOCUS_IN_MS else TvMotion.FOCUS_OUT_MS,
-            easing = TvMotion.EaseOut,
-        )),
+        animationSpec = tvFocusSpec(focused),
         label = "vueoSidebarIconScale:$label",
     )
     val itemBrush = sidebarItemBrush(style, expanded, selected, focused)

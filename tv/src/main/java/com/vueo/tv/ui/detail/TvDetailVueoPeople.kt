@@ -1,5 +1,6 @@
 package com.vueo.tv.detail
 
+import com.vueo.tv.ui.motion.TvCatalogRevealSpec
 import com.vueo.tv.ui.theme.TvTabMarkerHost
 import com.vueo.tv.ui.theme.tvTabMarker
 
@@ -8,7 +9,6 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -429,21 +429,10 @@ private fun VueoRelatedRow(
     val density = androidx.compose.ui.platform.LocalDensity.current
     val paintInset = 4.dp
     val horizontalReveal = remember(layoutDirection, density) {
-        val rtl = layoutDirection == LayoutDirection.Rtl
-        val inset = with(density) { paintInset.toPx() }
-        object : BringIntoViewSpec {
-            override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
-                if (containerSize <= 0f || size <= 0f) return 0f
-                val childSize = kotlin.math.abs(size)
-                return if (rtl) {
-                    val target = (containerSize - inset).coerceAtLeast(childSize.coerceAtMost(containerSize))
-                    offset + size - target
-                } else {
-                    val target = inset.coerceAtMost((containerSize - childSize).coerceAtLeast(0f))
-                    offset - target
-                }
-            }
-        }
+        TvCatalogRevealSpec(
+            insetPx = with(density) { paintInset.toPx() },
+            reversed = layoutDirection == LayoutDirection.Rtl,
+        )
     }
     CompositionLocalProvider(LocalBringIntoViewSpec provides horizontalReveal) {
         Box(Modifier.fillMaxWidth()
@@ -484,10 +473,7 @@ private fun VueoRelatedCard(
     var focused by remember(item.id, item.type) { mutableStateOf(false) }
     val scale by animateFloatAsState(
         targetValue = if (focused) tvTunedFocusScale(1.02f) else 1f,
-        animationSpec = tvTunedSpec(TvMotionGroup.FOCUS, focused, tween(
-            durationMillis = if (focused) TvMotion.FOCUS_IN_MS else TvMotion.FOCUS_OUT_MS,
-            easing = TvMotion.EaseOut,
-        )),
+        animationSpec = tvFocusSpec(focused),
         label = "detail39RelatedScale",
     )
 
@@ -695,10 +681,7 @@ private fun VueoCompanyCard(
     var focused by remember(company.name) { mutableStateOf(false) }
     val scale by animateFloatAsState(
         targetValue = if (focused) tvTunedFocusScale(1.03f) else 1f,
-        animationSpec = tvTunedSpec(TvMotionGroup.FOCUS, focused, tween(
-            durationMillis = if (focused) TvMotion.FOCUS_IN_MS else TvMotion.FOCUS_OUT_MS,
-            easing = TvMotion.EaseOut,
-        )),
+        animationSpec = tvFocusSpec(focused),
         label = "detail39CompanyScale",
     )
 

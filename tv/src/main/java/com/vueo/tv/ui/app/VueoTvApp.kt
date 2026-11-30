@@ -1205,7 +1205,10 @@ fun VueoTvApp(
     MaterialTheme(
         colorScheme = AppAppearance.colorScheme(),
     ) {
-        CompositionLocalProvider(LocalTvModalFocusHost provides modalFocusHost) {
+        CompositionLocalProvider(
+            LocalTvModalFocusHost provides modalFocusHost,
+            tvCatalogFocusScroll(),
+        ) {
         Box(
             modifier = Modifier.fillMaxSize().background(TvDesign.Black)
                 .onPreviewKeyEvent { event ->
