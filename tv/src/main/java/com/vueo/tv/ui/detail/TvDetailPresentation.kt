@@ -32,6 +32,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -106,10 +107,11 @@ internal fun TvDetailPresentation(
     val parentReveal = LocalBringIntoViewSpec.current
     val fixed = tvFixedRowFocus()
     val detailBringIntoView = remember(mediaKey, detailInsetPx, parentReveal, fixed) {
-        if (fixed) {
-            TvCatalogMotion.verticalReveal(detailInsetPx, parentReveal) { movingBetweenSections || heroFocused }
-        } else {
-            parentReveal
+        val reveal = if (fixed) TvCatalogMotion.verticalReveal(detailInsetPx, parentReveal) else parentReveal
+        object : BringIntoViewSpec by reveal {
+            override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float =
+                if (movingBetweenSections || heroFocused) 0f
+                else reveal.calculateScrollDistance(offset, size, containerSize)
         }
     }
 
@@ -305,7 +307,7 @@ internal fun TvDetailPresentation(
             modifier = Modifier.fillMaxSize().onFocusChanged { detailHasFocus = it.hasFocus }.focusGroup(),
             state = listState,
             contentPadding = PaddingValues(bottom = when {
-                hasRelated -> 24.dp
+                hasRelated -> 12.dp
                 hasPeopleTabs -> maxOf(88.dp, maxHeight / 2 - 96.dp)
                 else -> 88.dp
             }),

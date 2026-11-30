@@ -613,7 +613,7 @@ internal fun VueoDetailRelatedSection(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 7.dp, bottom = 6.dp),
+            .padding(top = 7.dp),
     ) {
         VueoDetailSectionTitle("More Like This")
         Spacer(Modifier.height(5.dp))
