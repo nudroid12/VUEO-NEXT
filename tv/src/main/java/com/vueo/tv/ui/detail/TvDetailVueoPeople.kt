@@ -296,6 +296,7 @@ private fun VueoCastRow(
     }
 
     TvFocusLazyRow(
+        framedFocus = true,
         state = listState,
         blockFocusReveal = blockFocusReveal,
         modifier = Modifier
@@ -354,9 +355,10 @@ private fun VueoCastMember(
                     if (focused) TvDesign.Accent.copy(alpha = .13f)
                     else TvDesign.SurfaceRaised,
                 )
+                .tvFixedRowFrame(focused, CircleShape, TvDesign.Focus)
                 .border(
-                    width = if (focused) 2.dp else 0.dp,
-                    color = if (focused) TvDesign.Focus else Color.Transparent,
+                    width = if (focused && !isFixedRowFocus()) 2.dp else 0.dp,
+                    color = if (focused && !isFixedRowFocus()) TvDesign.Focus else Color.Transparent,
                     shape = CircleShape,
                 ),
             contentAlignment = Alignment.Center,
@@ -437,6 +439,7 @@ private fun VueoRelatedRow(
         .padding(start = VueoDetailHorizontalPadding - paintInset)
         .clipToBounds()) {
         TvFocusLazyRow(
+            framedFocus = true,
             focusInset = paintInset,
             modifier = Modifier
                 .fillMaxWidth()
@@ -470,7 +473,7 @@ private fun VueoRelatedCard(
 ) {
     var focused by remember(item.id, item.type) { mutableStateOf(false) }
     val scale by animateFloatAsState(
-        targetValue = if (focused) tvTunedFocusScale(1.02f) else 1f,
+        targetValue = if (focused && !isFixedRowFocus()) tvTunedFocusScale(1.02f) else 1f,
         animationSpec = tvFocusSpec(focused),
         label = "detail39RelatedScale",
     )
@@ -494,9 +497,10 @@ private fun VueoRelatedCard(
                 .clickable(onClick = onOpen)
                 .clip(VueoDetailCardShape)
                 .background(TvDesign.SurfaceRaised)
+                .tvFixedRowFrame(focused, VueoDetailCardShape, TvDesign.Focus)
                 .border(
-                    width = if (focused) 2.dp else 0.dp,
-                    color = if (focused) TvDesign.Focus else Color.Transparent,
+                    width = if (focused && !isFixedRowFocus()) 2.dp else 0.dp,
+                    color = if (focused && !isFixedRowFocus()) TvDesign.Focus else Color.Transparent,
                     shape = VueoDetailCardShape,
                 ),
         ) {
@@ -654,6 +658,7 @@ internal fun VueoDetailCompanies(
     ) {
         VueoDetailSectionTitle(title)
         TvFocusLazyRow(
+            framedFocus = true,
             modifier = Modifier.fillMaxWidth(),
             contentPadding = PaddingValues(horizontal = VueoDetailHorizontalPadding, vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -680,7 +685,7 @@ private fun VueoCompanyCard(
 ) {
     var focused by remember(company.name) { mutableStateOf(false) }
     val scale by animateFloatAsState(
-        targetValue = if (focused) tvTunedFocusScale(1.03f) else 1f,
+        targetValue = if (focused && !isFixedRowFocus()) tvTunedFocusScale(1.03f) else 1f,
         animationSpec = tvFocusSpec(focused),
         label = "detail39CompanyScale",
     )
@@ -701,9 +706,10 @@ private fun VueoCompanyCard(
             .focusable()
             .clip(RoundedCornerShape(8.dp))
             .background(Color.White)
+            .tvFixedRowFrame(focused, RoundedCornerShape(8.dp), TvDesign.Focus)
             .border(
-                width = if (focused) 2.dp else 0.dp,
-                color = if (focused) TvDesign.Focus else Color.Transparent,
+                width = if (focused && !isFixedRowFocus()) 2.dp else 0.dp,
+                color = if (focused && !isFixedRowFocus()) TvDesign.Focus else Color.Transparent,
                 shape = RoundedCornerShape(8.dp),
             )
             .padding(horizontal = 12.dp, vertical = 9.dp),
@@ -941,6 +947,7 @@ TvTabMarkerHost {
                     val companies = if (active == VueoCompanyTab.PRODUCTION) production else networks
                     val firstRequester = contentRequesters.getValue(active)
                     TvFocusLazyRow(
+                        framedFocus = true,
                         state = if (active == VueoCompanyTab.PRODUCTION) productionListState else networkListState,
                         blockFocusReveal = { blockContentReveal },
                         modifier = Modifier.fillMaxWidth().focusRestorer { firstRequester }.focusGroup(),

@@ -1,5 +1,7 @@
 package com.vueo.tv.detail
 
+import com.vueo.tv.ui.motion.isFixedRowFocus
+import com.vueo.tv.ui.motion.tvFixedRowFrame
 import android.view.KeyEvent as AndroidKeyEvent
 import androidx.compose.foundation.BorderStroke
 import androidx.tv.material3.Card
@@ -270,6 +272,7 @@ private fun VueoDetailEpisodeCards(
                 .clipToBounds(),
         ) {
             TvFocusLazyRow(
+                framedFocus = true,
                 state = listState,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -398,6 +401,7 @@ private fun VueoEpisodeCard(
             modifier = Modifier
                 .width(cardWidth)
                 .height(cardHeight)
+                .tvFixedRowFrame(focused, VueoEpisodeShape, TvDesign.Focus)
                 .onPreviewKeyEvent { event ->
                     val native = event.nativeKeyEvent
                     if (native.action == AndroidKeyEvent.ACTION_DOWN && native.repeatCount == 0 &&
@@ -427,7 +431,8 @@ private fun VueoEpisodeCard(
                     shape = VueoEpisodeShape,
                 ),
                 focusedBorder = Border(
-                    border = BorderStroke(2.dp, TvDesign.Focus),
+                    border = if (isFixedRowFocus()) BorderStroke(0.dp, Color.Transparent)
+                        else BorderStroke(2.dp, TvDesign.Focus),
                     shape = VueoEpisodeShape,
                 ),
             ),

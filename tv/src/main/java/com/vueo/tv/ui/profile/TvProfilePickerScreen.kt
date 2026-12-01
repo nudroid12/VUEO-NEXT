@@ -34,7 +34,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -331,7 +330,9 @@ private fun TvWhosWatching(
             )
             Spacer(Modifier.height(34.dp))
 
-            LazyRow(
+            TvFocusLazyRow(
+                framedFocus = true,
+                shareRevealInFollowMode = false,
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.Center,
                 contentPadding = PaddingValues(horizontal = 24.dp),
@@ -395,7 +396,9 @@ private fun TvManageProfiles(
 
             // The profile row owns the flexible middle of the screen. Bottom actions
             // stay outside this area so overscan can never clip Done.
-            LazyRow(
+            TvFocusLazyRow(
+                framedFocus = true,
+                shareRevealInFollowMode = false,
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f),
@@ -959,7 +962,7 @@ private fun PickerProfileCard(
 ) {
     var focused by remember { mutableStateOf(false) }
     val scale by animateFloatAsState(
-        targetValue = if (focused) tvTunedFocusScale(1.04f) else 1f,
+        targetValue = if (focused && !isFixedRowFocus()) tvTunedFocusScale(1.04f) else 1f,
         animationSpec = tvFocusSpec(focused),
         label = "pickerProfileScale",
     )
@@ -977,11 +980,12 @@ private fun PickerProfileCard(
             Box(
                 modifier = Modifier
                     .size(124.dp)
+                    .tvFixedRowFrame(focused, CircleShape, TvDesign.Accent, 4.dp)
                     .clip(CircleShape)
                     .border(
-                        width = if (focused) 4.dp else if (active) 3.dp else 1.dp,
+                        width = if (focused && !isFixedRowFocus()) 4.dp else if (active) 3.dp else 1.dp,
                         color = when {
-                            focused -> TvDesign.Accent
+                            focused && !isFixedRowFocus() -> TvDesign.Accent
                             active -> PickerAccent
                             else -> PickerStroke
                         },
@@ -1033,7 +1037,7 @@ private fun ManageProfileCard(
 ) {
     var focused by remember { mutableStateOf(false) }
     val scale by animateFloatAsState(
-        targetValue = if (focused) tvTunedFocusScale(1.04f) else 1f,
+        targetValue = if (focused && !isFixedRowFocus()) tvTunedFocusScale(1.04f) else 1f,
         animationSpec = tvFocusSpec(focused),
         label = "manageProfileScale",
     )
@@ -1050,8 +1054,10 @@ private fun ManageProfileCard(
             Box(
                 modifier = Modifier
                     .size(116.dp)
+                    .tvFixedRowFrame(focused, CircleShape, TvDesign.Accent, 4.dp)
                     .clip(CircleShape)
-                    .border(if (focused) 4.dp else 1.dp, if (focused) TvDesign.Accent else PickerStroke, CircleShape),
+                    .border(if (focused && !isFixedRowFocus()) 4.dp else 1.dp,
+                        if (focused && !isFixedRowFocus()) TvDesign.Accent else PickerStroke, CircleShape),
             ) {
                 ProfileAvatarImage(profile = profile, size = 116)
             }
