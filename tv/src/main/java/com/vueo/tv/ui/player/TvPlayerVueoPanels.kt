@@ -1,5 +1,8 @@
 package com.vueo.tv.player
 
+import com.vueo.tv.source.focusSourceTab
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import com.vueo.tv.source.TvPrivateSourceLabels
 import com.vueo.tv.source.tvPrivateSourcesEnabled
 import com.vueo.tv.ui.motion.revealFocusItem
@@ -12,6 +15,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -137,6 +141,21 @@ internal fun VueoPlayerSourcesPanel(
     panelModifier: Modifier = Modifier,
 ) {
     val listEntryRequester = remember { FocusRequester() }
+    val handoffRequester = remember { FocusRequester() }
+    val handoffEntry = remember { booleanArrayOf(false) }
+
+    fun parkSourceFocus(): Boolean {
+        handoffEntry[0] = true
+        return try {
+            runCatching { handoffRequester.requestFocus() }.getOrDefault(false)
+        } finally {
+            handoffEntry[0] = false
+        }
+    }
+    val tabListState = rememberLazyListState()
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    var tabMoveRequest by remember { mutableStateOf<Pair<Int, String?>?>(null) }
+    var contentMovePending by remember { mutableStateOf(false) }
     val refreshRequester = remember { FocusRequester() }
     var selectedProvider by remember { mutableStateOf<String?>(null) }
     var initialSourceFocus by remember { mutableStateOf(true) }
@@ -157,8 +176,42 @@ internal fun VueoPlayerSourcesPanel(
         }
     }
     val hasEnabledSource = filteredOptions.any { it.enabled }
-    LaunchedEffect(active, hasEnabledSource) {
-        if (active && initialSourceFocus && !hasEnabledSource && refreshRequester.requestTvFocus()) {
+    fun moveProvider(delta: Int, fromContent: Boolean): Boolean {
+        if (!active) return false
+        val current = tabs.indexOf(if (!fromContent && tabMoveRequest != null) tabMoveRequest?.second else selectedProvider)
+        val index = current + delta
+        if (current < 0 || index !in tabs.indices) return true
+        val provider = tabs[index]
+        initialSourceFocus = false
+        onInteraction()
+        if (fromContent) {
+            if (!parkSourceFocus()) return true
+            tabMoveRequest = null
+            contentMovePending = true
+            selectedProvider = provider
+        } else {
+            tabMoveRequest = index to provider
+        }
+        return true
+    }
+    LaunchedEffect(tabMoveRequest, active, tabs) {
+        val (index, provider) = tabMoveRequest ?: return@LaunchedEffect
+        if (active && index in tabs.indices && tabs[index] == provider) {
+            focusSourceTab(tabListState, index, tabRequester(provider))
+        }
+        tabMoveRequest = null
+    }
+    LaunchedEffect(active, selectedProvider, contentMovePending, hasEnabledSource) {
+        if (!active || !contentMovePending) return@LaunchedEffect
+        if (hasEnabledSource) {
+            enterListRequest++
+        } else {
+            focusSourceTab(tabListState, tabs.indexOf(selectedProvider), tabRequester(selectedProvider))
+        }
+        contentMovePending = false
+    }
+    LaunchedEffect(active, hasEnabledSource, searching) {
+        if (active && initialSourceFocus && !searching && !hasEnabledSource && refreshRequester.requestTvFocus()) {
             initialSourceFocus = false
         }
     }
@@ -173,6 +226,14 @@ internal fun VueoPlayerSourcesPanel(
                 .background(TvDesign.SurfaceElevated.copy(alpha = 0.961f))
                 .padding(start = 20.dp, top = 24.dp, end = 28.dp, bottom = 28.dp),
         ) {
+            Box(
+                Modifier.size(1.dp)
+                    .focusProperties { onEnter = { if (!handoffEntry[0]) cancelFocusChange() } }
+                    .focusGroup(),
+            ) {
+                Box(Modifier.fillMaxSize().focusRequester(handoffRequester)
+                    .focusable(enabled = active && providers.isNotEmpty()))
+            }
             val status = when {
                 sourcesStopped -> "Scan stopped"
                 searching && pluginsStopped -> "Add-ons loading · Plugins stopped"
@@ -219,6 +280,7 @@ internal fun VueoPlayerSourcesPanel(
             }
             Spacer(Modifier.height(12.dp))
             TvFocusLazyRow(
+                state = tabListState,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -251,6 +313,13 @@ internal fun VueoPlayerSourcesPanel(
                                 }
                             }
                             .onPreviewKeyEvent { event ->
+                                if (event.type == KeyEventType.KeyDown) {
+                                    when (event.nativeKeyEvent.keyCode) {
+                                        KeyEvent.KEYCODE_DPAD_LEFT -> return@onPreviewKeyEvent moveProvider(if (rtl) 1 else -1, false)
+                                        KeyEvent.KEYCODE_DPAD_RIGHT -> return@onPreviewKeyEvent moveProvider(if (rtl) -1 else 1, false)
+                                        else -> tabMoveRequest = null
+                                    }
+                                }
                                 if (event.nativeKeyEvent.keyCode == KeyEvent.KEYCODE_DPAD_DOWN) {
                                     if (event.type == KeyEventType.KeyDown) {
                                         onInteraction()
@@ -290,6 +359,10 @@ internal fun VueoPlayerSourcesPanel(
                     assignInitialFocus = active && initialSourceFocus,
                     entryRequest = enterListRequest.takeIf { active },
                     sourceRows = true,
+                    onHorizontal = { delta -> moveProvider(if (rtl) -delta else delta, true) },
+                    onEntryFocusFailed = {
+                        focusSourceTab(tabListState, tabs.indexOf(selectedProvider), tabRequester(selectedProvider))
+                    },
                     onFocused = { initialSourceFocus = false },
                 )
             }
@@ -311,6 +384,8 @@ internal fun VueoOptionList(
     assignInitialFocus: Boolean = true,
     entryRequest: Int? = null,
     sourceRows: Boolean = false,
+    onHorizontal: ((Int) -> Boolean)? = null,
+    onEntryFocusFailed: (suspend () -> Unit)? = null,
 ) {
     val state = rememberLazyListState()
     val requesters = remember { mutableMapOf<String, FocusRequester>() }
@@ -320,7 +395,7 @@ internal fun VueoOptionList(
         options.indexOfFirst {
             it.key == initialFocusKey && it.enabled
         }.takeIf { it >= 0 }
-            ?: options.indexOfFirst { it.selected && it.enabled }.takeIf { it >= 0 }
+            ?: options.indexOfFirst { !sourceRows && it.selected && it.enabled }.takeIf { it >= 0 }
             ?: options.indexOfFirst { it.enabled }.takeIf { it >= 0 }
             ?: 0
     }
@@ -345,7 +420,8 @@ internal fun VueoOptionList(
     LaunchedEffect(entryRequest, options.getOrNull(firstEnabledIndex)?.key) {
         if (entryRequest == null || entryRequest == handledEntryRequest || firstEnabledIndex < 0) return@LaunchedEffect
         state.revealFocusItem(firstEnabledIndex)
-        if (requesterFor(firstEnabledIndex).requestTvFocus()) handledEntryRequest = entryRequest
+        if (!requesterFor(firstEnabledIndex).requestTvFocus()) onEntryFocusFailed?.invoke()
+        handledEntryRequest = entryRequest
     }
     if (options.isEmpty()) {
         Text("Nothing available for this stream.", color = Color.White.copy(alpha = .52f), fontSize = 12.sp)
@@ -358,6 +434,7 @@ internal fun VueoOptionList(
     ) {
         itemsIndexed(options, key = { _, option -> option.key }) { index, option ->
             VueoOptionRow(
+                onHorizontal = onHorizontal,
                 option = option,
                 requester = requesterFor(index),
                 topRequester = topRequester,
@@ -375,6 +452,7 @@ internal fun VueoOptionList(
 
 @Composable
 private fun VueoOptionRow(
+    onHorizontal: ((Int) -> Boolean)? = null,
     option: TvPlayerOption,
     requester: FocusRequester,
     topRequester: FocusRequester,
@@ -405,6 +483,12 @@ private fun VueoOptionRow(
                 }
             }
             .onPreviewKeyEvent { event ->
+                if (onHorizontal != null && event.type == KeyEventType.KeyDown) {
+                    when (event.nativeKeyEvent.keyCode) {
+                        KeyEvent.KEYCODE_DPAD_LEFT -> return@onPreviewKeyEvent onHorizontal(-1)
+                        KeyEvent.KEYCODE_DPAD_RIGHT -> return@onPreviewKeyEvent onHorizontal(1)
+                    }
+                }
                 if (!event.isTvPanelActivationKey()) return@onPreviewKeyEvent false
                 onInteraction()
                 if (event.type == KeyEventType.KeyUp && option.enabled) onSelected()

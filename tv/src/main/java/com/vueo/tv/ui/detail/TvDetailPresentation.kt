@@ -1,5 +1,6 @@
 package com.vueo.tv.detail
 
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.platform.LocalDensity
@@ -288,6 +289,21 @@ internal fun TvDetailPresentation(
             withFrameNanos { }
         }
         if (!detailHasFocus) tryFocus(listRequester)
+    }
+
+    val detailView = LocalView.current
+    LaunchedEffect(mediaKey, active, detailHasFocus) {
+        if (!active || detailHasFocus) return@LaunchedEffect
+        // Let explicit row/dialog handoffs settle before recovering lost focus.
+        repeat(10) { withFrameNanos { } }
+        if (detailHasFocus || !detailView.hasWindowFocus()) return@LaunchedEffect
+        listState.scrollToItem(0)
+        repeat(4) {
+            withFrameNanos { }
+            if (detailHasFocus || !detailView.hasWindowFocus()) return@LaunchedEffect
+            if (runCatching { playRequester.requestFocus() }.getOrDefault(false)) return@LaunchedEffect
+        }
+        runCatching { listRequester.requestFocus() }
     }
 
     BoxWithConstraints(

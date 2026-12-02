@@ -46,6 +46,7 @@ internal class TvSubtitlePlayerView(context: Context) : PlayerView(context) {
     private var layoutGeneration = 0
     private var layoutAnalysisFailed = false
     private var layoutReady = false
+    private var pendingSsaLayout = false
     private var protectedTimelineText = emptySet<String>()
     private var ssaBottomDialogue = emptySet<String>()
     private var timelineRegions = emptyList<TvSubtitleTemporalPolicy.Region>()
@@ -65,6 +66,7 @@ internal class TvSubtitlePlayerView(context: Context) : PlayerView(context) {
         if (request.key == layoutRequestKey) return
         resetTimelineLayout()
         layoutRequestKey = request.key
+        pendingSsaLayout = request.mime == "text/x-ssa"
         val version = layoutGeneration
         val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main.immediate)
         layoutScope = scope
@@ -88,6 +90,7 @@ internal class TvSubtitlePlayerView(context: Context) : PlayerView(context) {
         layoutScope?.cancel()
         layoutScope = null
         layoutRequestKey = null
+        pendingSsaLayout = false
         timelineRegions = emptyList()
         protectedTimelineText = emptySet()
         ssaBottomDialogue = emptySet()
@@ -304,7 +307,10 @@ internal class TvSubtitlePlayerView(context: Context) : PlayerView(context) {
 
     private fun displayCues(inputCues: List<Cue>) {
         prepareTimelineLayout()
-        val cues = if (ssaBottomDialogue.isEmpty()) inputCues else inputCues.map { cue ->
+        val readyInput = if (pendingSsaLayout && !layoutReady && isSmartSubsLayoutPending())
+            inputCues.filterNot(TvSubtitleTimelineLoader::isSsaBottomDialogue)
+        else inputCues
+        val cues = if (ssaBottomDialogue.isEmpty()) readyInput else readyInput.map { cue ->
             if (cue.text.toString() in ssaBottomDialogue && TvSubtitleTimelineLoader.isSsaBottomDialogue(cue)) {
                 cue.buildUpon()
                     .setLine(Cue.DIMEN_UNSET, Cue.TYPE_UNSET)
@@ -313,19 +319,20 @@ internal class TvSubtitlePlayerView(context: Context) : PlayerView(context) {
             } else cue
         }
         if (layoutRequestKey != null && !layoutReady && !isSmartSubsLayoutPending()) {
-            // Wait for native layout classification before showing text that
-            // may be moved. Cue geometry already known to be fixed can draw now.
-            val fixedCues = cues.filterNot(TvSubtitleTimelineLoader::isAutomaticText)
-            if (lastDisplayedCues != fixedCues) {
-                managedSubtitleView.setCues(fixedCues)
-                lastDisplayedCues = fixedCues
+            // SSA geometry alone cannot distinguish lower dialogue from authored signs.
+            // Wait for the parser before drawing cues whose position may change.
+            val readyCues = cues.filterNot {
+                (pendingSsaLayout && TvSubtitleTimelineLoader.isSsaBottomDialogue(it)) ||
+                    TvSubtitleTimelineLoader.isAutomaticText(it)
+            }
+            if (lastDisplayedCues != readyCues) {
+                managedSubtitleView.setCues(readyCues)
+                lastDisplayedCues = readyCues
             }
             if (lastDisplayedCommentaryCues.isNotEmpty()) {
                 commentarySubtitleView.setCues(emptyList())
                 lastDisplayedCommentaryCues = emptyList()
             }
-            // Keep the latest complete group so analysis can render it immediately,
-            // even when the video is paused and no new cue callback arrives.
             lastInputCues = inputCues.toList()
             return
         }

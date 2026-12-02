@@ -1,5 +1,8 @@
 package com.vueo.tv.source
 
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.layout.size
 import com.vueo.tv.ui.motion.revealFocusItem
 import androidx.compose.material.icons.filled.Schedule
 
@@ -99,6 +102,18 @@ internal fun TvSourcePresentation(
     onPlay: (StreamSource) -> Unit,
 ) {
     val listState = rememberLazyListState()
+    val chipListState = rememberLazyListState()
+    val handoffRequester = remember { FocusRequester() }
+    val handoffEntry = remember { booleanArrayOf(false) }
+
+    fun parkSourceFocus(): Boolean {
+        handoffEntry[0] = true
+        return try {
+            runCatching { handoffRequester.requestFocus() }.getOrDefault(false)
+        } finally {
+            handoffEntry[0] = false
+        }
+    }
     val refreshRequester = remember(state.media.id, state.episode?.id) { FocusRequester() }
     val retryRequester = remember(state.media.id, state.episode?.id) { FocusRequester() }
     val allRequester = remember(state.media.id, state.episode?.id) { FocusRequester() }
@@ -133,10 +148,11 @@ internal fun TvSourcePresentation(
         lastProviderCycleMs = now
 
         val options = listOf(SOURCE_PROVIDER_ALL) + state.visibleProviders
-        if (options.size <= 1) return false
+        if (options.size <= 1) return true
         val current = options.indexOf(state.selectedProvider).coerceAtLeast(0)
         val target = current + delta
-        if (target !in options.indices) return false
+        if (target !in options.indices) return true
+        if (!parkSourceFocus()) return true
         userInteracted = true
         focusFirstAfterProviderCycle = true
         onSelectProvider(options[target])
@@ -164,11 +180,21 @@ internal fun TvSourcePresentation(
 
     LaunchedEffect(state.selectedProvider, state.filteredSources, focusFirstAfterProviderCycle, active) {
         if (!active) return@LaunchedEffect
-        if (!focusFirstAfterProviderCycle || state.filteredSources.isEmpty()) return@LaunchedEffect
-        listState.revealFocusItem(0)
-        withFrameNanos { }
         if (!focusFirstAfterProviderCycle) return@LaunchedEffect
-        runCatching { sourceRequester(state.filteredSources.first()).requestFocus() }
+        val firstSource = state.filteredSources.firstOrNull()
+        if (firstSource != null) {
+            listState.scrollToItem(0)
+            repeat(4) {
+                withFrameNanos { }
+                if (!focusFirstAfterProviderCycle) return@LaunchedEffect
+                if (runCatching { sourceRequester(firstSource).requestFocus() }.getOrDefault(false)) {
+                    focusFirstAfterProviderCycle = false
+                    return@LaunchedEffect
+                }
+            }
+        }
+        val index = (listOf(SOURCE_PROVIDER_ALL) + state.visibleProviders).indexOf(state.selectedProvider)
+        focusSourceTab(chipListState, index, selectedProviderRequester()) { focusFirstAfterProviderCycle }
         focusFirstAfterProviderCycle = false
     }
 
@@ -191,6 +217,14 @@ internal fun TvSourcePresentation(
             }
             .background(TvDesign.Black),
     ) {
+        Box(
+            Modifier.size(1.dp)
+                .focusProperties { onEnter = { if (!handoffEntry[0]) cancelFocusChange() } }
+                .focusGroup(),
+        ) {
+            Box(Modifier.fillMaxSize().focusRequester(handoffRequester)
+                .focusable(enabled = active && state.visibleProviders.isNotEmpty()))
+        }
         SourceBackdrop(
             url = state.media.background ?: state.media.poster,
             loading = state.searching,
@@ -208,6 +242,7 @@ internal fun TvSourcePresentation(
             )
 
             SourceResultsSection(
+                chipListState = chipListState,
                 state = state,
                 listState = listState,
                 refreshRequester = refreshRequester,
@@ -531,6 +566,7 @@ private fun SourceDiscoveryStatus(state: TvSourcePresentationState) {
 
 @Composable
 private fun SourceResultsSection(
+    chipListState: androidx.compose.foundation.lazy.LazyListState,
     state: TvSourcePresentationState,
     listState: androidx.compose.foundation.lazy.LazyListState,
     refreshRequester: FocusRequester,
@@ -597,6 +633,7 @@ private fun SourceResultsSection(
         ),
     ) {
         SourceFilterRow(
+            chipListState = chipListState,
             state = state,
             refreshRequester = refreshRequester,
             allRequester = allRequester,
@@ -687,6 +724,7 @@ private fun SourceResultsSection(
 
 @Composable
 private fun SourceFilterRow(
+    chipListState: androidx.compose.foundation.lazy.LazyListState,
     state: TvSourcePresentationState,
     refreshRequester: FocusRequester,
     allRequester: FocusRequester,
@@ -727,7 +765,6 @@ private fun SourceFilterRow(
         }
     }
 
-    val chipListState = rememberLazyListState()
     val navigationScope = rememberCoroutineScope()
     val latestChips = rememberUpdatedState(chips)
     val navigationJob = remember { arrayOfNulls<Job>(1) }
@@ -762,18 +799,8 @@ private fun SourceFilterRow(
         val generation = navigationGeneration
         navigationJob[0] = navigationScope.launch {
             try {
-                // An offscreen lazy item has no attached FocusRequester yet.
-                repeat(4) {
-                    val index = latestChips.value.indexOfFirst { it.id == target.id }
-                    if (index < 0) return@launch
-                    chipListState.revealFocusItem(index)
-                    withFrameNanos { }
-                    if (navigationGeneration != generation ||
-                        latestChips.value.none { it.id == target.id }
-                    ) return@launch
-                    if (runCatching { target.requester.requestFocus() }.getOrDefault(false)) {
-                        return@launch
-                    }
+                focusSourceTab(chipListState, targetIndex, target.requester) {
+                    navigationGeneration == generation && latestChips.value.getOrNull(targetIndex)?.id == target.id
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled

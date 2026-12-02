@@ -1228,7 +1228,11 @@ fun VueoTvApp(
                     .focusGroup(),
             ) {
             AnimatedContent(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize()
+                    .focusProperties {
+                        onEnter = { if (retainedDetailActive) cancelFocusChange() }
+                    }
+                    .focusGroup(),
                 targetState = displayedRootRoute,
                 transitionSpec = {
                     val initialIsTab = initialState in setOf(
