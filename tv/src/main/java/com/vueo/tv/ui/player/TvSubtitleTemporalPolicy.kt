@@ -20,7 +20,7 @@ internal object TvSubtitleTemporalPolicy {
             (line == null || if (numbered) line in -3f..-1f else line in .70f..1f) &&
             (horizontal == null || horizontal == .5f) && (width == null || width == 1f)
 
-    private val ssaOverrideBlock = Regex("""\{[^}]*}""")
+    private val ssaOverrideBlock = Regex("""\{[^\}]*\}""")
     private val ssaPositionOverride = Regex("""\\(?:pos\s*\(|move\s*\(|org\s*\(|an(?=\d)|a(?=\d)|r|p(?=\d)|clip\s*\(|iclip\s*\()""", RegexOption.IGNORE_CASE)
 
     fun hasSsaPositionOverride(dialogue: String): Boolean =
