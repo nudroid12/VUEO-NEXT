@@ -353,7 +353,9 @@ internal fun TvHomePresentation(
                     onPosterLongClick = onLongClick,
                     modifier = if (catalogOnly) {
                         Modifier.align(Alignment.TopStart).padding(top = catalogHeaderHeight)
-                    } else Modifier.align(Alignment.BottomStart),
+                    } else {
+                        Modifier.align(Alignment.BottomStart).padding(bottom = 12.dp)
+                    },
                 )
             }
 
