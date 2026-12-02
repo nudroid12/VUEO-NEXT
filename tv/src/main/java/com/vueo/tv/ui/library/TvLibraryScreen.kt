@@ -549,7 +549,7 @@ fun TvLibraryScreen(
         TvPosterActionDialog(
             media = media,
             libraryStore = runtime.libraryStore,
-            onOpenDetails = { onOpenMedia(media) },
+            allowWatchlistRemoval = !historySelected,
             onChanged = { libraryRevision += 1 },
             onDismiss = { actionMedia = null },
             onDeleteHistory = if (historySelected && historyDeleteIndex == null) ({

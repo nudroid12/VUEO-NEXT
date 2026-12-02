@@ -86,7 +86,8 @@ internal fun TvPosterActionDialog(
     media: MediaItem,
     libraryStore: LibraryStore,
     continueEntry: LibraryPlaybackEntry? = null,
-    onOpenDetails: () -> Unit,
+    onOpenDetails: (() -> Unit)? = null,
+    allowWatchlistRemoval: Boolean = false,
     onChanged: () -> Unit,
     onDismiss: () -> Unit,
     onDeleteHistory: (() -> Unit)? = null,
@@ -144,15 +145,17 @@ internal fun TvPosterActionDialog(
 
             val actions = buildList {
                 if (onDeleteHistory != null) add("Delete history" to { confirmHistoryDelete = true })
-                add("Open details" to {
-                    finish { onDismiss(); onOpenDetails() }
-                })
-                add(
-                    (if (watchlisted) "Remove from Watchlist" else "Add to Watchlist") to {
-                        watchlisted = libraryStore.toggleWatchlist(media)
-                        onChanged()
-                    }
-                )
+                if (onOpenDetails != null) {
+                    add("Open details" to { finish { onDismiss(); onOpenDetails() } })
+                }
+                if (!watchlisted || allowWatchlistRemoval) {
+                    add(
+                        (if (watchlisted) "Remove from Watchlist" else "Add to Watchlist") to {
+                            watchlisted = libraryStore.toggleWatchlist(media)
+                            onChanged()
+                        }
+                    )
+                }
                 add(
                     (if (watched) "Mark as unwatched" else "Mark as watched") to {
                         watched = !watched
