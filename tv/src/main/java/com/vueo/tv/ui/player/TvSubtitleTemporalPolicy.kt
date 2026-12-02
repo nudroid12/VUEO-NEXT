@@ -12,6 +12,20 @@ internal object TvSubtitleTemporalPolicy {
             (line == null || (numbered && line < 0f)) &&
             (horizontal == null || horizontal == .5f) && (width == null || width == 1f)
 
+    // SSA style alignment often gives plain dialogue fractional coordinates.
+    // Restrict the Mobile-style lower band to centered, horizontal text.
+    fun ssaBottomDialogue(line: Float?, numbered: Boolean, horizontal: Float?, width: Float?,
+        vertical: Boolean, bitmap: Boolean, shear: Float, centered: Boolean): Boolean =
+        !vertical && !bitmap && shear == 0f && centered &&
+            (line == null || if (numbered) line in -3f..-1f else line in .70f..1f) &&
+            (horizontal == null || horizontal == .5f) && (width == null || width == 1f)
+
+    private val ssaOverrideBlock = Regex("""\{[^}]*}""")
+    private val ssaPositionOverride = Regex("""\\(?:pos\s*\(|move\s*\(|org\s*\(|an(?=\d)|a(?=\d)|r|p(?=\d)|clip\s*\(|iclip\s*\()""", RegexOption.IGNORE_CASE)
+
+    fun hasSsaPositionOverride(dialogue: String): Boolean =
+        ssaOverrideBlock.findAll(dialogue).any { ssaPositionOverride.containsMatchIn(it.value) }
+
     data class Event(val text: String, val startUs: Long, val endUs: Long)
     data class Region(val startUs: Long, val endUs: Long, val info: Set<String>, val dialogue: Set<String>)
 

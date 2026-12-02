@@ -47,6 +47,7 @@ internal class TvSubtitlePlayerView(context: Context) : PlayerView(context) {
     private var layoutAnalysisFailed = false
     private var layoutReady = false
     private var protectedTimelineText = emptySet<String>()
+    private var ssaBottomDialogue = emptySet<String>()
     private var timelineRegions = emptyList<TvSubtitleTemporalPolicy.Region>()
     private var infoLayerActive = false
     private var infoReservedHeightPx = 0f
@@ -74,6 +75,7 @@ internal class TvSubtitlePlayerView(context: Context) : PlayerView(context) {
             if (version != layoutGeneration || boundPlayer !== current) return@launch
             timelineRegions = result?.regions.orEmpty()
             protectedTimelineText = result?.protectedText.orEmpty()
+            ssaBottomDialogue = result?.ssaBottomDialogue.orEmpty()
             layoutAnalysisFailed = result == null
             layoutReady = true
             PerformanceDiagnostics.captureRuntimeEvent("TV_SUBTITLE_TIMELINE regions=${timelineRegions.size} protected=${protectedTimelineText.size} cached=true parsed=${result != null}")
@@ -88,6 +90,7 @@ internal class TvSubtitlePlayerView(context: Context) : PlayerView(context) {
         layoutRequestKey = null
         timelineRegions = emptyList()
         protectedTimelineText = emptySet()
+        ssaBottomDialogue = emptySet()
         layoutReady = false
         layoutAnalysisFailed = false
         lastInputCues = null
@@ -299,8 +302,16 @@ internal class TvSubtitlePlayerView(context: Context) : PlayerView(context) {
         layoutRequestKey != null && !layoutReady &&
             boundPlayer?.let(LiveSmartSubs::ownsCues) == true
 
-    private fun displayCues(cues: List<Cue>) {
+    private fun displayCues(inputCues: List<Cue>) {
         prepareTimelineLayout()
+        val cues = if (ssaBottomDialogue.isEmpty()) inputCues else inputCues.map { cue ->
+            if (cue.text.toString() in ssaBottomDialogue && TvSubtitleTimelineLoader.isSsaBottomDialogue(cue)) {
+                cue.buildUpon()
+                    .setLine(Cue.DIMEN_UNSET, Cue.TYPE_UNSET)
+                    .setLineAnchor(Cue.TYPE_UNSET)
+                    .build()
+            } else cue
+        }
         if (layoutRequestKey != null && !layoutReady && !isSmartSubsLayoutPending()) {
             // Wait for native layout classification before showing text that
             // may be moved. Cue geometry already known to be fixed can draw now.
@@ -315,10 +326,10 @@ internal class TvSubtitlePlayerView(context: Context) : PlayerView(context) {
             }
             // Keep the latest complete group so analysis can render it immediately,
             // even when the video is paused and no new cue callback arrives.
-            lastInputCues = cues.toList()
+            lastInputCues = inputCues.toList()
             return
         }
-        if (lastInputCues == cues && lastDisplayCommentary == showCommentary) return
+        if (lastInputCues == inputCues && lastDisplayCommentary == showCommentary) return
 
         // Separate simultaneous lower-screen subtitle layers by occupancy, not only by
         // the global parenthetical commentary rule. A full (...) cue gets Commentary Size, while two
@@ -356,7 +367,7 @@ internal class TvSubtitlePlayerView(context: Context) : PlayerView(context) {
         val stackedMain = tvStackCollidingSubtitleCues(layers.lowerCues, effectiveProtected)
         val stackedUpper = tvStackCollidingSubtitleCues(layers.upperCues, effectiveProtected)
 
-        lastInputCues = cues
+        lastInputCues = inputCues
         lastDisplayCommentary = showCommentary
         if (upperLayerUsesCommentarySize != layers.upperUsesCommentarySize) {
             upperLayerUsesCommentarySize = layers.upperUsesCommentarySize
@@ -365,7 +376,7 @@ internal class TvSubtitlePlayerView(context: Context) : PlayerView(context) {
         lastNormalBottomLineCount = normalBottomLineCount(stackedMain)
         lastNormalBottomText = normalBottomText(stackedMain)
         updateCommentaryBottomPadding()
-        // Authored positions are immutable. The old collision solver moved signs.
+        // Keep authored positions for protected cues such as signs.
         val mainDisplayed = stackedMain
         val upperDisplayed = stackedUpper
 

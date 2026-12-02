@@ -83,9 +83,46 @@ internal object TvSubtitleTimelineLoader {
         if (smart == null) nativeDiagnostic(url, "matched=true cached=${bytes != null}")
         return bytes?.let { Request(url, mime, it, nativeTrack = smart == null) }
     }
-    data class Analysis(val regions: List<TvSubtitleTemporalPolicy.Region>, val protectedText: Set<String>)
+    data class Analysis(
+        val regions: List<TvSubtitleTemporalPolicy.Region>,
+        val protectedText: Set<String>,
+        val ssaBottomDialogue: Set<String>,
+    )
+
+    private fun ssaPositionedText(request: Request): Set<String> {
+        val script = request.bytes.toString(Charsets.UTF_8)
+        val positioned = script.lineSequence().filter { line ->
+            !line.startsWith("Dialogue:") || TvSubtitleTemporalPolicy.hasSsaPositionOverride(line)
+        }.joinToString("\n")
+        if (positioned.lineSequence().none { it.startsWith("Dialogue:") }) return emptySet()
+
+        val bytes = positioned.toByteArray(Charsets.UTF_8)
+        val text = mutableSetOf<String>()
+        val parser = androidx.media3.extractor.text.DefaultSubtitleParserFactory()
+            .create(Format.Builder().setSampleMimeType(request.mime).build())
+        parser.parse(bytes, 0, bytes.size, SubtitleParser.OutputOptions.allCues()) { group ->
+            group.cues.mapNotNullTo(text) { it.text?.toString() }
+        }
+        return text
+    }
+
+    fun isSsaBottomDialogue(cue: Cue): Boolean = !cue.text.isNullOrBlank() &&
+        TvSubtitleTemporalPolicy.ssaBottomDialogue(
+            line = cue.line.takeUnless { it == Cue.DIMEN_UNSET },
+            numbered = cue.lineType == Cue.LINE_TYPE_NUMBER,
+            horizontal = cue.position.takeUnless { it == Cue.DIMEN_UNSET },
+            width = cue.size.takeUnless { it == Cue.DIMEN_UNSET },
+            vertical = cue.verticalType != Cue.TYPE_UNSET,
+            bitmap = cue.bitmap != null,
+            shear = cue.shearDegrees,
+            centered = (cue.textAlignment == null || cue.textAlignment == android.text.Layout.Alignment.ALIGN_CENTER) &&
+                (cue.positionAnchor == Cue.TYPE_UNSET || cue.positionAnchor == Cue.ANCHOR_TYPE_MIDDLE),
+        )
     fun parse(request: Request): Analysis {
         val protected = mutableSetOf<String>()
+        val ssa = request.mime == "text/x-ssa"
+        val ssaDialogue = mutableSetOf<String>()
+        if (ssa) protected += ssaPositionedText(request)
         if (request.mime == "text/vtt") {
             val body = request.bytes.toString(Charsets.UTF_8).replace("\r\n", "\n")
             for (block in body.split("\n\n")) {
@@ -107,11 +144,15 @@ internal object TvSubtitleTimelineLoader {
         parser.parse(request.bytes, 0, request.bytes.size, SubtitleParser.OutputOptions.allCues()) { group ->
             for (cue in group.cues) {
                 check(events.size < 50_000) { "Subtitle layout interval limit" }
-                if (isAutomaticText(cue) && cue.text.toString() !in protected) events.add(TvSubtitleTemporalPolicy.Event(
-                    cue.text.toString(), group.startTimeUs, group.endTimeUs))
+                val text = cue.text?.toString() ?: continue
+                if (text in protected) continue
+                val ssaBottom = ssa && isSsaBottomDialogue(cue)
+                if (ssaBottom) ssaDialogue += text
+                if (ssaBottom || isAutomaticText(cue)) events.add(TvSubtitleTemporalPolicy.Event(
+                    text, group.startTimeUs, group.endTimeUs))
             }
         }
-        return Analysis(TvSubtitleTemporalPolicy.analyze(events), protected)
+        return Analysis(TvSubtitleTemporalPolicy.analyze(events), protected, ssaDialogue)
     }
     // Explicit fractional/positive line, noncentral horizontal placement, bitmaps,
     // and vertical writing are protected. Negative line numbers may be auto-generated.
