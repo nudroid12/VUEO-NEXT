@@ -144,6 +144,16 @@ fun TvSourceScreen(
         else rankedSources.filter { sourceProviderKey(it) == selectedProvider }
     }
 
+    val privateSources = tvPrivateSourcesEnabled()
+    val sourceLabels = remember(memoryKey, profileId) { TvPrivateSourceLabels() }
+    val providerLabels = remember(memoryKey, profileId) { TvPrivateSourceLabels("Group") }
+    val privateSourceLabels = if (privateSources) {
+        allSources.associate { sourceStableKey(it).let { key -> key to sourceLabels.label(key) } }
+    } else emptyMap()
+    val privateProviderLabels = if (privateSources) {
+        visibleProviders.associateWith(providerLabels::label)
+    } else emptyMap()
+
     TvSourcePresentation(
         active = active,
         initialFocusedSourceKey = returnFocusKey,
@@ -168,6 +178,9 @@ fun TvSourceScreen(
             cancelledProviders = cancelledProviders,
             skippedProviders = skippedProviders,
             providerLogos = providerLogos,
+            privateSources = privateSources,
+            privateSourceLabels = privateSourceLabels,
+            privateProviderLabels = privateProviderLabels,
             selectedProvider = selectedProvider,
             preferredQuality = preferredQuality,
             showEngineDetails = showEngineDetails,

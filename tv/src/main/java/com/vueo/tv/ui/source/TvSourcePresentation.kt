@@ -450,9 +450,10 @@ private fun SourceDiscoveryStatus(state: TvSourcePresentationState) {
     }
 
     val statusText = when {
-        discoveryActive -> state.progress.ifBlank {
+        discoveryActive && !state.privateSources -> state.progress.ifBlank {
             "Searching • ${state.rankedSources.size} found"
         }
+        discoveryActive -> "Searching • ${state.rankedSources.size} found"
         state.rankedSources.isNotEmpty() ->
             "${state.rankedSources.size} playable • ${state.visibleProviders.size} providers"
         state.error != null -> "Source discovery failed"
@@ -511,7 +512,7 @@ private fun SourceDiscoveryStatus(state: TvSourcePresentationState) {
                 add("${state.rawCount} raw • ${state.rawCount - uniqueCount} duplicates removed")
             }
             if (state.fromCache && state.searching) add("Showing cache while fresh providers respond")
-            state.notice?.takeIf(String::isNotBlank)?.let(::add)
+            if (!state.privateSources) state.notice?.takeIf(String::isNotBlank)?.let(::add)
         }
         detailLines.forEach { line ->
             Text(
@@ -629,7 +630,7 @@ private fun SourceResultsSection(
                 state.error != null && state.rankedSources.isEmpty() -> {
                     SourceMessageState(
                         title = "Source discovery failed",
-                        message = state.error,
+                        message = if (state.privateSources) "Could not load sources." else state.error,
                         actionLabel = "Retry",
                         actionRequester = retryRequester,
                         onAction = onRefresh,
@@ -713,7 +714,8 @@ private fun SourceFilterRow(
                 add(
                     SourceChip(
                         id = provider,
-                        label = sourceProviderDisplayName(provider),
+                        label = if (state.privateSources) state.privateProviderLabels[provider] ?: "Group"
+                            else sourceProviderDisplayName(provider),
                         selected = state.selectedProvider == provider,
                         loading = provider in state.runningProviders,
                         waiting = provider in state.loadingProviders && provider !in state.runningProviders,
@@ -1055,13 +1057,19 @@ private fun SourceList(
             val providerLogoUrl = state.providerLogos[
                 sourceProviderKey(source).trim().lowercase()
             ] ?: state.providerLogos[source.providerId.trim().lowercase()]
-            val cardModel = remember(
-                source,
-                providerLogoUrl,
-            ) {
-                source.toTvSourceCardModel(
-                    logoUrl = providerLogoUrl,
-                )
+            val privateLabel = state.privateSourceLabels[sourceStableKey(source)]
+            val cardModel = remember(source, providerLogoUrl, state.privateSources, privateLabel) {
+                if (state.privateSources) {
+                    TvSourceCardModel(
+                        providerName = privateLabel ?: "Server",
+                        providerDot = null,
+                        repositoryName = null,
+                        serverName = null,
+                        title = "",
+                        logoUrl = null,
+                        detailUrl = null,
+                    )
+                } else source.toTvSourceCardModel(logoUrl = providerLogoUrl)
             }
             SourceCard(
                 model = cardModel,

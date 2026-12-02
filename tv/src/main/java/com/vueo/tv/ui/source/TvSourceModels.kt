@@ -33,6 +33,9 @@ internal data class TvSourcePresentationState(
     val runningProviders: Set<String> = emptySet(),
     val cancelledProviders: Set<String> = emptySet(),
     val skippedProviders: Set<String> = emptySet(),
+    val privateSources: Boolean = false,
+    val privateSourceLabels: Map<String, String> = emptyMap(),
+    val privateProviderLabels: Map<String, String> = emptyMap(),
 )
 
 /** Clean UI contract between provider output and the TV source card. */

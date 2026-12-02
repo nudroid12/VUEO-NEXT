@@ -1,5 +1,7 @@
 package com.vueo.tv.player
 
+import com.vueo.tv.source.TvPrivateSourceLabels
+import com.vueo.tv.source.tvPrivateSourcesEnabled
 import com.vueo.shared.core.player.LiveSmartSubs
 import com.vueo.shared.core.player.SubtitleFlowDiagnostics
 import com.vueo.shared.core.diagnostics.PerformanceDiagnostics
@@ -279,6 +281,14 @@ fun TvPlayerScreen(
             { it.providerName },
         )
     }
+    val privateSources = tvPrivateSourcesEnabled()
+    val serverLabels = remember(mediaKey) { TvPrivateSourceLabels() }
+    val privateSourceLabels = if (privateSources) {
+        allSources.associate { item ->
+            val key = SourceSelector.identityKey(item.toSourceCandidateForPlayer())
+            key to serverLabels.label(key)
+        }
+    } else emptyMap()
     val latestPlayableSources = androidx.compose.runtime.rememberUpdatedState(allSources)
     val latestBundle by bundleState
     var activeSource by remember(bundle.videoId, source.url) { mutableStateOf(source) }
@@ -2170,11 +2180,13 @@ fun TvPlayerScreen(
         val panelOptions = when (activePanel) {
             TvPlayerPanel.SUBTITLES, TvPlayerPanel.AUDIO -> emptyList()
             TvPlayerPanel.SOURCES -> selectableSources.map { item ->
+                val key = SourceSelector.identityKey(item.toSourceCandidateForPlayer())
                 TvPlayerOption(
-                    key = SourceSelector.identityKey(item.toSourceCandidateForPlayer()),
-                    title = listOf(PlayerSourceDisplay.providerTitle(item), PlayerSourceDisplay.groupTitle(item))
+                    key = key,
+                    title = if (privateSources) privateSourceLabels[key] ?: "Server"
+                    else listOf(PlayerSourceDisplay.providerTitle(item), PlayerSourceDisplay.groupTitle(item))
                         .distinctBy(String::lowercase).joinToString(" · "),
-                    meta = (PlayerSourceDisplay.compactDetails(item).split(" · ") +
+                    meta = if (privateSources) null else (PlayerSourceDisplay.compactDetails(item).split(" · ") +
                         listOfNotNull(PlayerSourceDisplay.distinctServerLabel(item)))
                         .filter(String::isNotBlank).distinctBy(String::lowercase).joinToString(" · "),
                     providerName = item.providerName,
@@ -2233,7 +2245,7 @@ fun TvPlayerScreen(
             warningCertification = warningCertification,
             warningVisible = warningVisible,
             onWarningComplete = { warningVisible = false },
-            playbackError = playbackError,
+            playbackError = if (privateSources && playbackError != null) "Playback failed." else playbackError,
             panelOptions = panelOptions,
             episodes = orderedEpisodes,
             watchedEpisodeKeys = watchedEpisodeKeys,

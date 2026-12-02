@@ -1,5 +1,8 @@
 package com.vueo.tv.player
 
+import com.vueo.tv.source.TvPrivateSourceLabels
+import com.vueo.tv.source.sourceStableKey
+import com.vueo.tv.source.tvPrivateSourcesEnabled
 import com.vueo.shared.core.player.PlayerSourceDisplay
 
 import android.view.KeyEvent
@@ -59,6 +62,11 @@ internal fun TvEpisodeSwitchOverlay(
     onSelectSource: (StreamSource) -> Unit,
     onCancel: () -> Unit,
 ) {
+    val privateSources = tvPrivateSourcesEnabled()
+    val labels = remember(episode.id) { TvPrivateSourceLabels() }
+    val privateLabels = if (privateSources) sources.associate { source ->
+        sourceStableKey(source).let { key -> key to labels.label(key) }
+    } else emptyMap()
     val rootRequester = remember { FocusRequester() }
     val actionRequester = remember { FocusRequester() }
     val backCaptured = remember { booleanArrayOf(false) }
@@ -120,9 +128,9 @@ internal fun TvEpisodeSwitchOverlay(
                                 onClick = { onSelectSource(source) },
                                 modifier = if (index == 0) Modifier.focusRequester(actionRequester) else Modifier,
                             ) {
-                                val details = PlayerSourceDisplay.compactDetails(source)
                                 Text(
-                                    listOf(PlayerSourceDisplay.providerTitle(source), details)
+                                    if (privateSources) privateLabels[sourceStableKey(source)] ?: "Server"
+                                    else listOf(PlayerSourceDisplay.providerTitle(source), PlayerSourceDisplay.compactDetails(source))
                                         .filter(String::isNotBlank).joinToString("\n"),
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
@@ -135,7 +143,8 @@ internal fun TvEpisodeSwitchOverlay(
                     }
                 }
                 error != null -> {
-                    Text(error, color = Color.White, maxLines = 4, overflow = TextOverflow.Ellipsis)
+                    Text(if (privateSources) "Could not open the next episode." else error,
+                        color = Color.White, maxLines = 4, overflow = TextOverflow.Ellipsis)
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Button(onClick = onRetry, modifier = Modifier.focusRequester(actionRequester)) { Text("Retry") }
                         Button(onClick = onShowSources) { Text("Sources") }

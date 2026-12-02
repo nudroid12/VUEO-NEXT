@@ -1,5 +1,7 @@
 package com.vueo.tv.player
 
+import com.vueo.tv.source.TvPrivateSourceLabels
+import com.vueo.tv.source.tvPrivateSourcesEnabled
 import com.vueo.tv.ui.motion.revealFocusItem
 import android.view.KeyEvent
 import androidx.activity.compose.BackHandler
@@ -140,6 +142,9 @@ internal fun VueoPlayerSourcesPanel(
     var initialSourceFocus by remember { mutableStateOf(true) }
     var enterListRequest by remember { mutableIntStateOf(0) }
     val providers = options.mapNotNull { it.providerName }.distinct()
+    val privateSources = tvPrivateSourcesEnabled()
+    val groupLabels = remember { TvPrivateSourceLabels("Group") }
+    val privateProviderLabels = if (privateSources) providers.associateWith(groupLabels::label) else emptyMap()
     val tabs = listOf<String?>(null) + providers
     val tabRequesters = remember { mutableMapOf<String?, FocusRequester>() }
     fun tabRequester(provider: String?) = tabRequesters.getOrPut(provider) { FocusRequester() }
@@ -222,7 +227,11 @@ internal fun VueoPlayerSourcesPanel(
                     val selected = provider == selectedProvider
                     val shape = RoundedCornerShape(50)
                     Text(
-                        text = provider?.substringAfterLast(" / ") ?: "All",
+                        text = when {
+                            provider == null -> "All"
+                            privateSources -> privateProviderLabels[provider] ?: "Group"
+                            else -> provider.substringAfterLast(" / ")
+                        },
                         color = if (selected) TvDesign.OnAccent else Color.White,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
