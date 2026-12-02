@@ -150,6 +150,7 @@ internal data class TvPlayerOption(
     val enabled: Boolean = true,
     val providerName: String? = null,
     val playbackFailed: Boolean = false,
+    val sourcePlaying: Boolean = false,
 )
 
 // Persistence launched from this scope survives the Player composable leaving the tree.
@@ -266,9 +267,19 @@ fun TvPlayerScreen(
             .filter { it.isDirectPlayable }
             .distinctBy { SourceSelector.identityKey(it.toSourceCandidateForPlayer()) }
     }
-    val latestPlayableSources = androidx.compose.runtime.rememberUpdatedState(
-        selectableSources
-    )
+    // Keep provider usage fixed for this playback session so reopening Sources
+    // or switching links does not move rows ahead of the recovery cursor.
+    val sourceOrder = remember(mediaKey, providerUsage) {
+        com.vueo.tv.source.TvAllSourceOrder<String>(providerUsage.snapshot())
+    }
+    val allSources = remember(selectableSources, sourceOrder) {
+        sourceOrder.rank(
+            selectableSources,
+            { SourceSelector.identityKey(it.toSourceCandidateForPlayer()) },
+            { it.providerName },
+        )
+    }
+    val latestPlayableSources = androidx.compose.runtime.rememberUpdatedState(allSources)
     val latestBundle by bundleState
     var activeSource by remember(bundle.videoId, source.url) { mutableStateOf(source) }
     var addonSubtitles by remember(bundle.videoId) {
@@ -809,8 +820,11 @@ fun TvPlayerScreen(
         failedSourceUrls = sourceRecoverySession.failedSourceUrls()
         val latestSources = latestPlayableSources.value
         val alternateCandidate = if (settings.autoSourceRecoveryEnabled()) {
+            val rankedCandidates = latestSources.map { it.toSourceCandidateForPlayer() }
+            val activeKey = SourceSelector.identityKey(activeSource.toSourceCandidateForPlayer())
+            val nextIndex = rankedCandidates.indexOfFirst { SourceSelector.identityKey(it) == activeKey } + 1
             sourceRecoverySession.next(
-                rankedSources = latestSources.map { it.toSourceCandidateForPlayer() },
+                rankedSources = rankedCandidates.drop(nextIndex) + rankedCandidates.take(nextIndex),
                 originalLanguage = media.originalLanguage,
             )
         } else {
@@ -2153,11 +2167,6 @@ fun TvPlayerScreen(
                 com.vueo.shared.core.storage.WatchedEpisodePolicy.contains(savedWatchedEpisodes, media, it)
             }.map { it.season to it.episode }
         }
-        val sourceOrder = remember(activePanel, providerUsage) {
-            com.vueo.tv.source.TvAllSourceOrder<String>(
-                if (activePanel == TvPlayerPanel.SOURCES) providerUsage.snapshot() else emptyMap(),
-            )
-        }
         val panelOptions = when (activePanel) {
             TvPlayerPanel.SUBTITLES, TvPlayerPanel.AUDIO -> emptyList()
             TvPlayerPanel.SOURCES -> selectableSources.map { item ->
@@ -2174,6 +2183,10 @@ fun TvPlayerScreen(
                         SourceSelector.identityKey(activeSource.toSourceCandidateForPlayer()),
                     playbackFailed = item.url in failedSourceUrls ||
                         (item.url == activeSource.url && playbackError != null),
+                    sourcePlaying = hasRenderedFirstFrame && playing &&
+                        player.currentMediaItem?.localConfiguration?.uri?.toString() == item.url &&
+                        SourceSelector.identityKey(item.toSourceCandidateForPlayer()) ==
+                        SourceSelector.identityKey(activeSource.toSourceCandidateForPlayer()),
                 )
             }
             TvPlayerPanel.EPISODES -> orderedEpisodes.map { item ->
@@ -2197,11 +2210,10 @@ fun TvPlayerScreen(
             controlsVisible = controlsVisible,
             hiddenSeekProgressVisible = hiddenSeekProgressVisible,
             activePanel = activePanel,
-            allSourceOptions = remember(panelOptions, sourceOrder) {
-                if (activePanel == TvPlayerPanel.SOURCES) {
-                    sourceOrder.rank(panelOptions, { it.key }, { it.providerName })
-                } else emptyList()
-            },
+            allSourceOptions = if (activePanel == TvPlayerPanel.SOURCES) {
+                val optionsByKey = panelOptions.associateBy { it.key }
+                allSources.mapNotNull { optionsByKey[SourceSelector.identityKey(it.toSourceCandidateForPlayer())] }
+            } else emptyList(),
             playing = playing,
             playbackRequested = playbackRequested,
             isBuffering = isBuffering,
