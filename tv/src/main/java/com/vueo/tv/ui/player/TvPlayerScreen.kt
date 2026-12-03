@@ -311,6 +311,12 @@ fun TvPlayerScreen(
     val smartSubsStore = remember(context) { com.vueo.shared.core.smartsubs.SmartSubsSettingsStore(context.applicationContext) }
     var smartSubsTracks by remember(mediaKey, activeSource.url) { mutableStateOf(emptyList<SubtitleTrack>()) }
     var smartSubsMessage by remember(mediaKey, activeSource.url) { mutableStateOf<String?>(null) }
+    LaunchedEffect(mediaKey, activeSource.url, smartSubsMessage) {
+        if (smartSubsMessage == TvMalayAiLoadedStatus) {
+            delay(3_000L)
+            if (smartSubsMessage == TvMalayAiLoadedStatus) smartSubsMessage = null
+        }
+    }
     var smartSubsRefreshing by remember(mediaKey) { mutableStateOf(false) }
     var smartSubsRefreshGeneration by remember(mediaKey) { mutableIntStateOf(0) }
     LaunchedEffect(mediaKey, activeSource.url, providerSubtitles, smartSubsRefreshGeneration) {
@@ -1590,7 +1596,7 @@ fun TvPlayerScreen(
                                 )
                                 if (confirmed) {
                                     if (savedTrack.externalSubtitle?.providerId == com.vueo.shared.core.smartsubs.SmartSubsPlaybackBridge.PROVIDER_ID) {
-                                        smartSubsMessage = "Malay AI loaded and selected."
+                                        smartSubsMessage = TvMalayAiLoadedStatus
                                     }
                                     pendingSubtitleSelectionId = null
                                     translatingSubtitleSelectionId = null
@@ -2483,7 +2489,7 @@ fun TvPlayerScreen(
                 pendingSubtitleSelectionId = null
                 translatingSubtitleSelectionId = null
                 if (externalSubtitle?.providerId == com.vueo.shared.core.smartsubs.SmartSubsPlaybackBridge.PROVIDER_ID) {
-                    smartSubsMessage = "Malay AI loaded from session cache."
+                    smartSubsMessage = TvMalayAiLoadedStatus
                 }
                 commitSelection(cachedChoice)
                 return
@@ -2559,7 +2565,7 @@ fun TvPlayerScreen(
                         selectionConfirmed = confirmed
                         if (confirmed) {
                             if (externalSubtitle.providerId == com.vueo.shared.core.smartsubs.SmartSubsPlaybackBridge.PROVIDER_ID) {
-                                smartSubsMessage = "Malay AI loaded and selected."
+                                smartSubsMessage = TvMalayAiLoadedStatus
                             }
                             subtitlesDisabled = false
                             settings.setLastSubtitleSelection(

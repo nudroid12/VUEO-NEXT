@@ -65,6 +65,8 @@ import com.vueo.shared.core.storage.PlayerVideoFit
 import com.vueo.tv.ui.TvDesign
 import com.vueo.tv.ui.TvNetworkImage
 
+internal const val TvMalayAiLoadedStatus = "Malay AI loaded"
+
 @Composable
 internal fun VueoPlayerSubtitleWorkspace(
     playbackContext: String,
@@ -285,7 +287,12 @@ internal fun VueoPlayerSubtitleWorkspace(
                 .fillMaxSize()
                 .padding(start = 44.dp, top = 24.dp, end = 44.dp, bottom = SubtitleWorkspaceBottomClearance),
         ) {
-            val status = if (refreshing) "Refreshing subtitle discovery…" else refreshMessage
+            val loadedStatus = refreshMessage == TvMalayAiLoadedStatus
+            val status = when {
+                refreshing -> "Refreshing subtitle discovery…"
+                loadedStatus -> null
+                else -> refreshMessage
+            }
             Column(Modifier.padding(start = 14.dp)) {
                 VueoPanelHeader("Subtitles", playbackContext)
                 if (!status.isNullOrBlank()) {
@@ -398,7 +405,23 @@ internal fun VueoPlayerSubtitleWorkspace(
                             .border(1.dp, cardBorder, PanelShape)
                             .padding(horizontal = 14.dp, vertical = 14.dp),
                     ) {
-                        VueoSubtitleColumnTitle("Subtitles")
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            VueoSubtitleColumnTitle("Subtitles")
+                            if (loadedStatus) {
+                                Text(
+                                    text = TvMalayAiLoadedStatus,
+                                    color = Color.White.copy(alpha = .82f),
+                                    fontSize = 11.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(start = 8.dp),
+                                )
+                            }
+                        }
                         Spacer(Modifier.height(10.dp))
                         when {
                             activeLanguageCode == null -> VueoSubtitleEmpty("Choose a language to see its exact subtitle tracks.")
