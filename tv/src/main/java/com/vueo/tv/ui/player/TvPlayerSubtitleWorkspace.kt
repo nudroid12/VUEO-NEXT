@@ -57,6 +57,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -140,7 +141,8 @@ internal fun VueoPlayerSubtitleWorkspace(
         mutableStateOf(hasSelectedSubtitle)
     }
     var styleFloatMode by remember { mutableStateOf(false) }
-    val showSubtitlesPanel = hasSelectedSubtitle || activeLanguageCode != null
+    val status = if (refreshing) "Refreshing subtitle discovery…" else refreshMessage
+    val showSubtitlesPanel = hasSelectedSubtitle || activeLanguageCode != null || !status.isNullOrBlank()
     val showStylePanel = styleOpen && !subtitlesDisabled
     val visibleTracks = groups.firstOrNull { it.code == activeLanguageCode }?.tracks.orEmpty()
     val entryLanguageIndex = when {
@@ -287,17 +289,8 @@ internal fun VueoPlayerSubtitleWorkspace(
                 .fillMaxSize()
                 .padding(start = 44.dp, top = 24.dp, end = 44.dp, bottom = SubtitleWorkspaceBottomClearance),
         ) {
-            val loadedStatus = refreshMessage == TvMalayAiLoadedStatus
-            val status = when {
-                refreshing -> "Refreshing subtitle discovery…"
-                loadedStatus -> null
-                else -> refreshMessage
-            }
             Column(Modifier.padding(start = 14.dp)) {
                 VueoPanelHeader("Subtitles", playbackContext)
-                if (!status.isNullOrBlank()) {
-                    Text(status, color = Color.White.copy(alpha = .56f), fontSize = 11.sp)
-                }
             }
             Spacer(Modifier.height(12.dp))
 
@@ -411,14 +404,13 @@ internal fun VueoPlayerSubtitleWorkspace(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             VueoSubtitleColumnTitle("Subtitles")
-                            if (loadedStatus) {
+                            if (!status.isNullOrBlank()) {
                                 Text(
-                                    text = TvMalayAiLoadedStatus,
+                                    text = status,
                                     color = Color.White.copy(alpha = .82f),
                                     fontSize = 11.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.padding(start = 8.dp),
+                                    textAlign = TextAlign.End,
+                                    modifier = Modifier.weight(1f).padding(start = 8.dp),
                                 )
                             }
                         }
