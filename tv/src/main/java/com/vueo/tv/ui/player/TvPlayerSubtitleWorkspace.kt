@@ -407,7 +407,7 @@ internal fun VueoPlayerSubtitleWorkspace(
                             if (!status.isNullOrBlank()) {
                                 Text(
                                     text = status,
-                                    color = Color.White.copy(alpha = .82f),
+                                    color = Color.White.copy(alpha = .56f),
                                     fontSize = 11.sp,
                                     textAlign = TextAlign.End,
                                     modifier = Modifier.weight(1f).padding(start = 8.dp),
