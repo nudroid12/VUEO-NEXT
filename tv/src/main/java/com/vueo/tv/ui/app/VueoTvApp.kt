@@ -72,11 +72,7 @@ import com.vueo.tv.profile.TvUserDnaScreen
 import com.vueo.tv.search.TvSearchScreen
 import com.vueo.tv.search.TvSearchSession
 import com.vueo.tv.search.TvEntityResultsScreen
-import com.vueo.tv.settings.TvMotionBubble
-import com.vueo.tv.settings.TvMotionBackShortcut
-import com.vueo.tv.settings.TvMotionFloatingHost
 import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.type
 import com.vueo.tv.settings.TvSettingsScreen
 import com.vueo.tv.source.TvSourceScreen
@@ -140,7 +136,6 @@ fun VueoTvApp(
     onWatchNextConsumed: (String) -> Unit = {},
 ) {
     val context = LocalContext.current
-    remember(context.applicationContext) { TvMotionTuning.load(context.applicationContext); true }
     var pendingCrash by remember { mutableStateOf<AppCrashReport?>(null) }
     var showCrashDiagnostics by remember { mutableStateOf(false) }
     var crashRecoveryLoaded by remember { mutableStateOf(false) }
@@ -217,13 +212,6 @@ fun VueoTvApp(
                 }
             },
         )
-    }
-    androidx.compose.runtime.SideEffect {
-        TvMotionBackShortcut.allowed = route != TvRoute.STARTUP && modalDepth == 0 &&
-            !detailMotionClosing && !TvMotionBubble.expanded && !TvMotionBubble.focusAccess
-    }
-    DisposableEffect(Unit) {
-        onDispose { TvMotionBackShortcut.allowed = false }
     }
     var sourceDiscoverySnapshot by remember { mutableStateOf<TvSourceDiscoverySnapshot?>(null) }
     var sourceOpenFailureKey by remember { mutableStateOf<String?>(null) }
@@ -1210,13 +1198,7 @@ fun VueoTvApp(
         ) {
         Box(
             modifier = Modifier.fillMaxSize().background(TvDesign.Black)
-                .onPreviewKeyEvent { event ->
-                    if (detailMotionClosing) true
-                    else if (event.nativeKeyEvent.keyCode == android.view.KeyEvent.KEYCODE_MENU && route != TvRoute.STARTUP && modalDepth == 0) {
-                        if (event.type == KeyEventType.KeyUp) TvMotionBubble.open()
-                        true
-                    } else false
-                },
+                .onPreviewKeyEvent { detailMotionClosing },
         ) {
             Box(
                 modifier = Modifier
@@ -1716,7 +1698,6 @@ fun VueoTvApp(
                 }
                 TvRuntimeDiagnosticsDialog(onDismiss = { showCrashDiagnostics = false })
             }
-            TvMotionFloatingHost()
             updatePromptRelease?.takeIf {
                 route != TvRoute.PLAYER && crashRecoveryLoaded && pendingCrash == null && !showCrashDiagnostics
             }?.let { release ->

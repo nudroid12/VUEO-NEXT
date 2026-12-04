@@ -2,6 +2,8 @@ package com.vueo.mobile.ui
 
 // VUEO DNA OPTIONAL SETTINGS PATCH - 2026-08-29
 
+import com.vueo.shared.core.storage.WatchHistoryVisibility
+import androidx.compose.runtime.collectAsState
 import android.content.Context
 import android.net.Uri
 import androidx.activity.compose.BackHandler
@@ -528,6 +530,46 @@ internal fun AboutVueoSettingsScreen(
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
+    val developerPreferences = remember(context) {
+        context.getSharedPreferences("mobile_developer_options", android.content.Context.MODE_PRIVATE)
+    }
+    var developerEnabled by remember(developerPreferences) {
+        mutableStateOf(developerPreferences.getBoolean("enabled", false))
+    }
+    var developerOpen by remember { mutableStateOf(false) }
+    var versionTaps by remember { mutableStateOf(0) }
+    val hideHistory by remember(context) { WatchHistoryVisibility.observe(context.applicationContext) }
+        .collectAsState(initial = WatchHistoryVisibility.isHidden(context))
+
+    BackHandler(enabled = developerOpen) { developerOpen = false }
+    if (developerOpen) {
+        VueoSettingsPage(
+            title = "Developer options",
+            subtitle = "Manage advanced settings.",
+            onBack = { developerOpen = false },
+        ) {
+            item {
+                VueoSettingsToggleRow(
+                    title = "Hide History",
+                    subtitle = "Hide the History tab in Library.",
+                    checked = hideHistory,
+                    onCheckedChange = { WatchHistoryVisibility.setHidden(context, it) },
+                )
+                VueoSettingsToggleRow(
+                    title = "Developer options",
+                    subtitle = "Turn off to hide this menu. Tap the version 7 times to re-enable.",
+                    checked = developerEnabled,
+                    onCheckedChange = {
+                        developerPreferences.edit().putBoolean("enabled", it).apply()
+                        developerEnabled = it
+                        developerOpen = false
+                    },
+                )
+            }
+        }
+        return
+    }
+
     val scope = rememberCoroutineScope()
     val updateStore = remember(context) { VueoUpdateStore(context.applicationContext) }
     var release by remember { mutableStateOf(updateStore.latestRelease()) }
@@ -602,7 +644,23 @@ internal fun AboutVueoSettingsScreen(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text("VUEO", modifier = Modifier.weight(1f), color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                            Text(BuildConfig.VERSION_NAME, color = VueoPalette.Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            Text(
+                                text = BuildConfig.VERSION_NAME,
+                                color = VueoPalette.Accent,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.clickable {
+                                    if (!developerEnabled) {
+                                        versionTaps += 1
+                                        if (versionTaps == 7) {
+                                            developerPreferences.edit().putBoolean("enabled", true).apply()
+                                            developerEnabled = true
+                                            developerOpen = true
+                                            versionTaps = 0
+                                        }
+                                    }
+                                }.padding(vertical = 6.dp),
+                            )
                         }
                         Text("A universal media player.", color = VueoPalette.Muted, fontSize = 10.5.sp)
                     }
@@ -618,6 +676,13 @@ internal fun AboutVueoSettingsScreen(
                         detail = "This product uses the TMDB API but is not endorsed or certified by TMDB.",
                     )
                     VueoAboutDivider()
+                    if (developerEnabled) {
+                        VueoAboutRow(
+                            title = "Developer options",
+                            onClick = { developerOpen = true },
+                        )
+                        VueoAboutDivider()
+                    }
                     VueoAboutRow(
                         title = "Check for updates",
                         detail = updateMessage,

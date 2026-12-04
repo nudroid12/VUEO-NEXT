@@ -1,5 +1,7 @@
 package com.vueo.mobile.ui
 
+import com.vueo.shared.core.storage.WatchHistoryVisibility
+import androidx.compose.runtime.collectAsState
 import android.app.Activity
 import android.net.Uri
 import android.content.Context
@@ -272,7 +274,10 @@ internal fun LibraryScreen(
 ) {
     val context = LocalContext.current
     val profileStore = remember(context) { ProfileStore(context.applicationContext) }
-    var historySelected by rememberSaveable(activeProfile.id) { mutableStateOf(false) }
+    val hideHistory by remember(context) { WatchHistoryVisibility.observe(context.applicationContext) }
+        .collectAsState(initial = WatchHistoryVisibility.isHidden(context))
+    var historyTabSelected by rememberSaveable(activeProfile.id, hideHistory) { mutableStateOf(false) }
+    val historySelected = !hideHistory && historyTabSelected
     var history by remember(store, activeProfile.id, activeProfile.isKids, activeProfile.kidsMaxAge) {
         mutableStateOf<List<LibraryPlaybackEntry>>(emptyList())
     }
@@ -433,10 +438,10 @@ internal fun LibraryScreen(
                     )
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    listOf("Watchlist", "History").forEachIndexed { index, label ->
+                    (if (hideHistory) listOf("Watchlist") else listOf("Watchlist", "History")).forEachIndexed { index, label ->
                         val selected = historySelected == (index == 1)
                         TextButton(
-                            onClick = { historySelected = index == 1 },
+                            onClick = { historyTabSelected = index == 1 },
                             contentPadding = PaddingValues(0.dp),
                         ) {
                             Text(label, color = if (selected) VueoPalette.Accent else VueoPalette.Muted,
