@@ -87,15 +87,15 @@ The first implementation is the global sidebar: `TvSidebar` now follows the curr
 
 Do not rebuild Library from the old TV horizontal rails. Mobile VUEO is canonical for Library feature/data behavior; TV keeps the established VUEO visual/focus grammar. Current Mobile Library = `LibraryStore.watchlist()` / My List, Cloud placeholder, Grid/List toggle persisted under `vueo_library_ui` → `grid_view`. Continue Watching and History are not visible Library sections, though their Shared Core data remains valid elsewhere.
 
-`TvLibraryScreen.kt` now follows that contract with a responsive poster canvas (target width, not fixed 8 columns), compact list mode, VUEO 1.02 focus scale / 180ms motion, 29C.4 sidebar entry/return, and TV-only ephemeral last-item/scroll restoration after Detail. Do not create a second Library data store. Do not treat Search's old 8-up density as a global rule.
+`TvLibrary.kt` now follows that contract with a responsive poster canvas (target width, not fixed 8 columns), compact list mode, VUEO 1.02 focus scale / 180ms motion, 29C.4 sidebar entry/return, and TV-only ephemeral last-item/scroll restoration after Detail. Do not create a second Library data store. Do not treat Search's old 8-up density as a global rule.
 
 ## TV 29E Detail current direction
 
-`TvDetailScreen.kt` is now the functional Detail baseline. Behaviour/data comes from Mobile + Shared Core; TV presentation/focus follows the established VUEO detail grammar. Keep resume-aware Watch/Play labels, My List, season/episode state, progress, facts/ratings/DNA, credits, Overview, Cast, companies, More Like This and manual VUEO Insight where configured. Cast/company remain informational because VUEO Mobile has no cast/company navigation contract. Source and Player are still the next functional rebuilds. Do not spend a separate polish pass on Library/Detail yet; the maintainer wants a final whole-TV polish after the functional flow is complete.
+`TvDetails.kt` is now the functional Detail baseline. Behaviour/data comes from Mobile + Shared Core; TV presentation/focus follows the established VUEO detail grammar. Keep resume-aware Watch/Play labels, My List, season/episode state, progress, facts/ratings/DNA, credits, Overview, Cast, companies, More Like This and manual VUEO Insight where configured. Cast/company remain informational because VUEO Mobile has no cast/company navigation contract. Source and Player are still the next functional rebuilds. Do not spend a separate polish pass on Library/Detail yet; the maintainer wants a final whole-TV polish after the functional flow is complete.
 
 ## TV 29F Source Selection current direction
 
-`TvSourceScreen.kt` is now the functional Source baseline. VUEO Mobile's Source Picker is canonical for ranking/filtering/recommendation/diagnostic behavior; TV composition/focus follows the established VUEO source-selection grammar. TV now shows shared cached results immediately, publishes addon/plugin results progressively, preserves provider order, exposes Engine Details, marks the VUEO-recommended source, obeys `showSourceTechnicalDetails`, and restores the last source/provider when returning from Player where possible.
+`TvSources.kt` is now the functional Source baseline. VUEO Mobile's Source Picker is canonical for ranking/filtering/recommendation/diagnostic behavior; TV composition/focus follows the established VUEO source-selection grammar. TV now shows shared cached results immediately, publishes addon/plugin results progressively, preserves provider order, exposes Engine Details, marks the VUEO-recommended source, obeys `showSourceTechnicalDetails`, and restores the last source/provider when returning from Player where possible.
 
 `TvRuntime.discover(...)` gained an optional `onUpdate(TvSourceDiscoverySnapshot)` callback but still returns the same final `TvSourceBundle`. Do not replace Shared Core discovery/ranking/cache with TV-only logic. Source is still a functional baseline; exact visual calibration waits for the final whole-TV polish after Player.
 
@@ -114,7 +114,7 @@ Do not reintroduce top navigation. Home keeps the 29C.4 floating `TvSidebar`. Pr
 
 31A/31B are rejected as Home rebuild baselines. TV 32A is the new Home presentation baseline.
 
-- `TvHomeScreen.kt` is now only the Home data boundary.
+- `TvHome.kt` is now only the Home data boundary.
 - Home visual composition lives in `TvHomePresentation.kt`.
 - Home navigation/sidebar lives in `TvHomeNavigation.kt`.
 - Home must not import or invoke the legacy `TvSidebar` from `TvTopBar.kt`.

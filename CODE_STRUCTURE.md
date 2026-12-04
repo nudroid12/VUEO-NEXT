@@ -48,9 +48,11 @@ Repository source is grouped first by **core** vs **ui**, then by feature. This 
 
 `shared/core/src/main/java/com/vueo/shared/core/` stays the canonical cross-platform logic layer. Mobile/TV must reuse it rather than duplicating shared behavior.
 
-## Replacement ZIP note
+## File naming and moves
 
-The current repository patch workflow overlays files and cannot physically delete tracked paths. Old moved Kotlin paths are therefore replaced with inert **structural tombstones**. They contain no declarations and are not part of the runtime; the live implementation is only at the new `core/` or `ui/` path written inside each tombstone.
+Use matching feature names for equivalent entry points, such as `MobileDetails.kt` and `TvDetails.kt`. Keep distinct player panels beside their player, such as `MobilePlayerSubtitles.kt` and `TvPlayerSubtitles.kt`. TV settings pages live directly in `ui/settings/`.
+
+Apply file moves with Git so the source path disappears from the checkout. The replacement ZIP workflow only overlays files.
 
 ## Rule for future patches
 
