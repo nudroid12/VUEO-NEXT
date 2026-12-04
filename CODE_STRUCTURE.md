@@ -52,8 +52,8 @@ Repository source is grouped first by **core** vs **ui**, then by feature. This 
 
 Use matching feature names for equivalent entry points, such as `MobileDetails.kt` and `TvDetails.kt`. Keep distinct player panels beside their player, such as `MobilePlayerSubtitles.kt` and `TvPlayerSubtitles.kt`. TV settings pages live directly in `ui/settings/`.
 
-Apply file moves with Git so the source path disappears from the checkout. The replacement ZIP workflow only overlays files.
+Move files with Git, or add their exact previous paths to `.vueo-delete-files.txt` in an overlay ZIP. The ZIP workflow applies those deletions after copying the new files.
 
 ## Rule for future patches
 
-New non-visual app-specific code goes under `core/<domain>/`. New screens/components/workspaces go under `ui/<domain>/`. Avoid adding feature UI back to module-root folders or growing app-shell files with screen-specific code.
+New non-visual app-specific code goes under `core/<domain>/`. New screens/components/workspaces go under `ui/<domain>/`. Place shared UI controls in `ui/components/` and keep the `ui/` root for feature directories.
