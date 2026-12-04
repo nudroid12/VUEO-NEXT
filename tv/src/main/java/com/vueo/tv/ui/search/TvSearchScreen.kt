@@ -129,6 +129,13 @@ internal enum class TvSearchSortMode(val label: String) {
     NEWEST("Newest"),
 }
 
+internal enum class TvSearchRatingFilter(val label: String, val minimum: Double? = null) {
+    ANY("Any Rating"),
+    SEVEN("7.0+", 7.0),
+    EIGHT("8.0+", 8.0),
+    NINE("9.0+", 9.0),
+}
+
 internal enum class TvSearchMode(val label: String) {
     TITLE("Title"),
     ACTOR("Actor"),
@@ -145,6 +152,7 @@ internal data class TvSearchPreparedInput(
     val query: String,
     val type: TvSearchTypeFilter,
     val genre: String?,
+    val rating: TvSearchRatingFilter,
     val sort: TvSearchSortMode,
     val mode: TvSearchMode,
     val contentVersion: Int,
@@ -193,6 +201,8 @@ internal class TvSearchSession {
     var typeFilter by mutableStateOf(TvSearchTypeFilter.ALL)
     var sortMode by mutableStateOf(TvSearchSortMode.POPULAR)
     var genre by mutableStateOf<String?>(null)
+    var rating by mutableStateOf(TvSearchRatingFilter.ANY)
+    var lastFilterTarget = "type"
     var mode by mutableStateOf(TvSearchMode.TITLE)
 
     var searchResults by mutableStateOf<List<MediaItem>>(emptyList())
@@ -238,6 +248,17 @@ internal fun TvSearchScreen(
     val typeRequester = remember { FocusRequester() }
     val sortRequester = remember { FocusRequester() }
     val genreRequester = remember { FocusRequester() }
+    val ratingRequester = remember { FocusRequester() }
+
+    fun focusLastFilter() {
+        val requester = when (session.lastFilterTarget) {
+            "sort" -> sortRequester
+            "genre" -> genreRequester
+            "rating" -> ratingRequester
+            else -> typeRequester
+        }
+        runCatching { requester.requestFocus() }
+    }
     val navRequesters = remember { TvPrimaryDestinations.associateWith { FocusRequester() } }
     val profileRequester = remember { FocusRequester() }
     val scope = rememberCoroutineScope()
@@ -402,7 +423,7 @@ internal fun TvSearchScreen(
 
     val prepareInput = TvSearchPreparedInput(
         session.discoverRows, session.animeBrowseItems, session.searchResults,
-        normalizedQuery, session.typeFilter, session.genre, session.sortMode, session.mode, contentVersion,
+        normalizedQuery, session.typeFilter, session.genre, session.rating, session.sortMode, session.mode, contentVersion,
     )
     // Keep the current grid visible while another catalog batch is prepared.
     // A query/filter/version change still clears results from the previous view.
@@ -420,8 +441,8 @@ internal fun TvSearchScreen(
     LaunchedEffect(active, prepareInput) {
         if (!active || session.preparedInput == prepareInput) return@LaunchedEffect
         val started = System.nanoTime()
-        // Genre changes reuse the typed, ordered source and its genre list.
-        val sourceInput = prepareInput.copy(genre = null)
+        // Genre and rating changes reuse the typed, ordered source and its genre list.
+        val sourceInput = prepareInput.copy(genre = null, rating = TvSearchRatingFilter.ANY)
         val dataset = sourceInput.copy(type = TvSearchTypeFilter.ALL, sort = TvSearchSortMode.POPULAR)
         if (session.sourceDataset != dataset) {
             session.sources.clear()
@@ -431,8 +452,11 @@ internal fun TvSearchScreen(
         val cachedSource = session.sources[sourceKey]
         val (source, result) = withContext(Dispatchers.Default) {
             val source = cachedSource ?: prepareSearch(sourceInput)
-            val items = if (prepareInput.genre == null) source.items else source.items.filter {
-                SearchResultOrderPolicy.matchesGenre(it, prepareInput.genre)
+            val minimumRating = prepareInput.rating.minimum
+            val items = if (prepareInput.genre == null && minimumRating == null) source.items else source.items.filter { item ->
+                val rating = item.imdbRating ?: item.tmdbRating
+                SearchResultOrderPolicy.matchesGenre(item, prepareInput.genre) &&
+                    (minimumRating == null || (rating != null && rating in minimumRating..10.0))
             }
             source to if (items === source.items) source else source.copy(
                 items = items,
@@ -623,7 +647,7 @@ internal fun TvSearchScreen(
                         },
                         onRight = { runCatching { modeRequester.requestFocus() } },
                         onUp = {},
-                        onDown = { runCatching { typeRequester.requestFocus() } },
+                        onDown = ::focusLastFilter,
                     )
                 }
 
@@ -660,6 +684,7 @@ internal fun TvSearchScreen(
                             label = session.typeFilter.label,
                             requester = typeRequester,
                             onFocused = {
+                                session.lastFilterTarget = "type"
                                 if (!navExpanded) lastContentTarget = "type"
                             },
                             onClick = {
@@ -693,6 +718,7 @@ internal fun TvSearchScreen(
                             label = session.sortMode.label,
                             requester = sortRequester,
                             onFocused = {
+                                session.lastFilterTarget = "sort"
                                 if (!navExpanded) lastContentTarget = "sort"
                             },
                             onClick = {
@@ -723,6 +749,7 @@ internal fun TvSearchScreen(
                             label = session.genre ?: "All Genres",
                             requester = genreRequester,
                             onFocused = {
+                                session.lastFilterTarget = "genre"
                                 if (!navExpanded) lastContentTarget = "genre"
                             },
                             onClick = {
@@ -742,6 +769,34 @@ internal fun TvSearchScreen(
                                 )
                             },
                             onLeft = { runCatching { sortRequester.requestFocus() } },
+                            onRight = { runCatching { ratingRequester.requestFocus() } },
+                            onUp = { runCatching { fieldRequester.requestFocus() } },
+                            onDown = ::focusFirstResult,
+                        )
+                        TvSearchFilterButton(
+                            label = session.rating.label,
+                            requester = ratingRequester,
+                            onFocused = {
+                                session.lastFilterTarget = "rating"
+                                if (!navExpanded) lastContentTarget = "rating"
+                            },
+                            onClick = {
+                                dialogReturnFocus = { runCatching { ratingRequester.requestFocus() } }
+                                choiceDialog = SearchChoice(
+                                    title = "Rating",
+                                    options = TvSearchRatingFilter.entries.map { it.label },
+                                    selected = session.rating.label,
+                                    onSelected = { label ->
+                                        val next = TvSearchRatingFilter.entries.first { it.label == label }
+                                        if (next != session.rating) {
+                                            session.rating = next
+                                            resetGridForFilterChange()
+                                        }
+                                        dismissChoiceDialog()
+                                    },
+                                )
+                            },
+                            onLeft = { runCatching { genreRequester.requestFocus() } },
                             onRight = { true },
                             onUp = { runCatching { fieldRequester.requestFocus() } },
                             onDown = ::focusFirstResult,
@@ -783,7 +838,7 @@ internal fun TvSearchScreen(
                         body = if (session.typeFilter == TvSearchTypeFilter.ANIME) {
                             "No enabled catalog currently exposes Anime browsing."
                         } else {
-                            "Try another type, sort or genre filter."
+                            "Try another type, sort, genre or rating filter."
                         },
                     )
                 }
@@ -817,7 +872,7 @@ internal fun TvSearchScreen(
                                     },
                                     onLeft = ::focusSidebar,
                                     onRight = null,
-                                    onUp = { sortRequester.requestFocus() },
+                                    onUp = ::focusLastFilter,
                                     onDown = { true },
                                 )
                             }
@@ -865,7 +920,7 @@ internal fun TvSearchScreen(
                                     },
                                     onLongClick = { actionMedia = item },
                                     onUpFromFirstRow = if (index < searchColumns) {
-                                        { runCatching { typeRequester.requestFocus() } }
+                                        ::focusLastFilter
                                     } else null,
                                     onLeftFromFirstColumn = if (index % searchColumns == 0) {
                                         {
@@ -912,6 +967,7 @@ internal fun TvSearchScreen(
                         lastContentTarget == "type" -> typeRequester.requestFocus()
                         lastContentTarget == "sort" -> sortRequester.requestFocus()
                         lastContentTarget == "genre" -> genreRequester.requestFocus()
+                        lastContentTarget == "rating" -> ratingRequester.requestFocus()
                         lastContentTarget == "mode" -> modeRequester.requestFocus()
                         lastContentTarget == "all-years" && showYearFallback -> allYearsRequester.requestFocus()
                         lastContentTarget.startsWith("result:") -> {
@@ -1319,8 +1375,7 @@ private fun TvSearchPosterTile(
             color = TvDesign.White,
             fontSize = 13.sp,
             fontWeight = FontWeight.SemiBold,
-            minLines = 2,
-            maxLines = 2,
+            maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
         Spacer(Modifier.height(2.dp))
@@ -1355,9 +1410,14 @@ private fun TvSearchChoiceDialog(
         List(dialog.options.size) { FocusRequester() }
     }
 
-    LaunchedEffect(dialog.title, dialog.selected) {
-        delay(80)
-        requesters.getOrNull(selectedIndex)?.let { runCatching { it.requestFocus() } }
+    val listState = rememberLazyListState(initialFirstVisibleItemIndex = selectedIndex)
+    LaunchedEffect(dialog.options, dialog.selected) {
+        listState.scrollToItem(selectedIndex)
+        val requester = requesters[selectedIndex]
+        repeat(4) {
+            withFrameNanos { }
+            if (runCatching { requester.requestFocus() }.getOrDefault(false)) return@LaunchedEffect
+        }
     }
 
     Box(
@@ -1388,6 +1448,7 @@ private fun TvSearchChoiceDialog(
                 modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
             )
             LazyColumn(
+                state = listState,
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 lazyItems(
