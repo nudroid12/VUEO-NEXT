@@ -51,7 +51,6 @@ import com.vueo.shared.core.media.EpisodeItem
 import com.vueo.shared.core.media.MediaItem
 import com.vueo.shared.core.media.StreamSource
 import com.vueo.shared.core.media.SubtitleTrack
-import com.vueo.shared.core.player.PlayerSourcePolicy
 import com.vueo.shared.core.player.NextEpisodePrefetchValidator
 import com.vueo.shared.core.player.PrefetchedSourceValidation
 import com.vueo.shared.core.search.MediaEntityTarget
@@ -89,7 +88,6 @@ import com.vueo.shared.core.update.UpdateRelease
 import com.vueo.tv.watchnext.TvWatchNextPublisher
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.withLock
@@ -135,11 +133,16 @@ fun VueoTvApp(
     var selectedEntityTarget by navigation.selectedEntityTargetState
     var selectedLibraryEntry by navigation.selectedLibraryEntryState
     var selectedEpisode by navigation.selectedEpisodeState
-    val sourceBundleState = remember { mutableStateOf<SourceDiscoveryBundle?>(null) }
+    val sourceDiscoveryScope = rememberCoroutineScope()
+    val playerSessionIdState = remember { mutableIntStateOf(0) }
+    val sourceDiscovery = remember(runtime, navigation, sourceDiscoveryScope, playerSessionIdState) {
+        TvSourceDiscoverySession(runtime, navigation, sourceDiscoveryScope, playerSessionIdState)
+    }
+    val sourceBundleState = sourceDiscovery.sourceBundleState
     var sourceBundle by sourceBundleState
-    var selectedSource by remember { mutableStateOf<StreamSource?>(null) }
+    var selectedSource by sourceDiscovery.selectedSourceState
     var initialPositionMs by navigation.initialPositionMsState
-    var playerSessionId by remember { mutableIntStateOf(0) }
+    var playerSessionId by playerSessionIdState
     var manualSourceSessionId by remember { mutableIntStateOf(-1) }
     var updatePromptRelease by remember { mutableStateOf<UpdateRelease?>(null) }
     var detailBackStack by navigation.detailBackStackState
@@ -156,7 +159,6 @@ fun VueoTvApp(
     var detailReturnedFromSource by navigation.detailReturnedFromSourceState
     var playerReturnRoute by navigation.playerReturnRouteState
     val searchSession = remember(runtime.profileStore.activeProfileId(), runtime.profileStore.kidsAgeLimit()) { TvSearchSession() }
-    val sourceDiscoveryScope = rememberCoroutineScope()
     val backgroundFocus = remember { FocusRequester() }
     val backgroundFocusManager = LocalFocusManager.current
     var modalDepth by remember { mutableIntStateOf(0) }
@@ -180,29 +182,29 @@ fun VueoTvApp(
             },
         )
     }
-    var sourceDiscoverySnapshot by remember { mutableStateOf<SourceDiscoverySnapshot?>(null) }
-    var sourceOpenFailureKey by remember { mutableStateOf<String?>(null) }
-    var sourceDiscoveryError by remember { mutableStateOf<String?>(null) }
-    var sourceDiscoveryKey by remember { mutableStateOf<String?>(null) }
+    var sourceDiscoverySnapshot by sourceDiscovery.sourceDiscoverySnapshotState
+    var sourceOpenFailureKey by sourceDiscovery.sourceOpenFailureKeyState
+    var sourceDiscoveryError by sourceDiscovery.sourceDiscoveryErrorState
+    var sourceDiscoveryKey by sourceDiscovery.sourceDiscoveryKeyState
     // Keep the final Sources frame alive while AnimatedContent fades the route out.
     // Operational discovery state can be cleared immediately without flashing an empty state.
-    var sourceExitSnapshot by remember { mutableStateOf<SourceDiscoverySnapshot?>(null) }
-    var sourceExitError by remember { mutableStateOf<String?>(null) }
-    var sourceExitKey by remember { mutableStateOf<String?>(null) }
-    var sourceExitRunning by remember { mutableStateOf(false) }
-    var sourceDiscoveryJob by remember { mutableStateOf<Job?>(null) }
-    var sourceDiscoveryGeneration by remember { mutableIntStateOf(0) }
-    var sourceDiscoveryControl by remember { mutableStateOf<SourceDiscoveryControl?>(null) }
+    var sourceExitSnapshot by sourceDiscovery.sourceExitSnapshotState
+    var sourceExitError by sourceDiscovery.sourceExitErrorState
+    var sourceExitKey by sourceDiscovery.sourceExitKeyState
+    var sourceExitRunning by sourceDiscovery.sourceExitRunningState
+    var sourceDiscoveryJob by sourceDiscovery.sourceDiscoveryJobState
+    var sourceDiscoveryGeneration by sourceDiscovery.sourceDiscoveryGenerationState
+    var sourceDiscoveryControl by sourceDiscovery.sourceDiscoveryControlState
     var episodePrefetch by remember { mutableStateOf<TvEpisodePrefetch?>(null) }
     var playingEpisodePrefetch by remember { mutableStateOf<TvEpisodePrefetch?>(null) }
-    var failedSourceKeys by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var failedSourceKeys by sourceDiscovery.failedSourceKeysState
     var switchingEpisode by remember { mutableStateOf<EpisodeItem?>(null) }
     var switchingPreferredSource by remember { mutableStateOf<StreamSource?>(null) }
     var switchingBundle by remember { mutableStateOf<SourceDiscoveryBundle?>(null) }
     var switchingError by remember { mutableStateOf<String?>(null) }
     var switchingShowSources by remember { mutableStateOf(false) }
     var switchingCommitted by remember { mutableStateOf(false) }
-    var launcherAutoPlayKey by remember { mutableStateOf<String?>(null) }
+    var launcherAutoPlayKey by sourceDiscovery.launcherAutoPlayKeyState
     val detailParentRevealTraceToken by navigation.detailParentRevealTraceTokenState
     val detailParentRevealRoute by navigation.detailParentRevealRouteState
 
@@ -393,9 +395,6 @@ fun VueoTvApp(
         launcherAutoPlayKey = mediaKey
         route = TvRoute.SOURCE
     }
-
-    fun sourceSessionKey(media: MediaItem, episode: EpisodeItem?): String =
-        "${media.type}:${media.id}:${episode?.id ?: media.id}"
 
     suspend fun refreshPlayerSubtitles(
         media: MediaItem,
@@ -605,59 +604,9 @@ fun VueoTvApp(
         }
     }
 
-    fun holdSourceExitState(key: String) {
-        sourceExitKey = key
-        sourceExitSnapshot = sourceDiscoverySnapshot.takeIf { sourceDiscoveryKey == key }
-        sourceExitError = sourceDiscoveryError.takeIf { sourceDiscoveryKey == key }
-        sourceExitRunning = sourceDiscoveryJob?.isActive == true && sourceDiscoveryKey == key
-    }
-
-    fun stopSourceDiscovery(markStopped: Boolean) {
-        sourceDiscoveryGeneration += 1
-        sourceDiscoveryJob?.cancel()
-        sourceDiscoveryJob = null
-        sourceDiscoveryControl = null
-        if (markStopped) {
-            sourceDiscoverySnapshot = sourceDiscoverySnapshot?.let { current ->
-                if (!current.searching) current
-                else current.copy(
-                    searching = false,
-                    sourcesStopped = true,
-                    loadingProviders = emptyList(),
-                    progress = if (current.bundle.sources.isEmpty()) {
-                        "Discovery stopped"
-                    } else {
-                        "Discovery stopped • ${current.bundle.sources.size} unique sources"
-                    },
-                )
-            } ?: selectedMedia?.let { media ->
-                sourceDiscoveryKey = sourceSessionKey(media, selectedEpisode)
-                SourceDiscoverySnapshot(
-                    bundle = SourceDiscoveryBundle(selectedEpisode?.id ?: media.id, emptyList(), emptyList()),
-                    rawCount = 0,
-                    notice = null,
-                    searching = false,
-                    progress = "Discovery stopped",
-                    firstResultMs = null,
-                    providerOrder = emptyList(),
-                    fromCache = false,
-                    subtitlesResolved = false,
-                    sourcesStopped = true,
-                )
-            }
-        } else {
-            sourceOpenFailureKey = null
-            sourceDiscoveryKey = null
-            sourceDiscoverySnapshot = null
-            sourceDiscoveryError = null
-            sourceBundle = null
-            selectedSource = null
-        }
-    }
-
     fun cancelEpisodeSwitch() {
         cancelEpisodePrefetch()
-        stopSourceDiscovery(markStopped = true)
+        sourceDiscovery.stopSourceDiscovery(markStopped = true)
         switchingEpisode = null
         switchingPreferredSource = null
         switchingBundle = null
@@ -702,7 +651,7 @@ fun VueoTvApp(
         switchingError = null
         switchingShowSources = false
         switchingCommitted = false
-        val targetKey = sourceSessionKey(media, target)
+        val targetKey = sourceDiscovery.sourceSessionKey(media, target)
         sourceDiscoveryKey = targetKey
         sourceDiscoverySnapshot = null
         sourceDiscoveryError = null
@@ -849,141 +798,6 @@ fun VueoTvApp(
         }
     }
 
-    fun startSourceDiscovery(
-        media: MediaItem,
-        episode: EpisodeItem?,
-        force: Boolean = false,
-    ) {
-        if (force && route == TvRoute.PLAYER) cancelEpisodePrefetch()
-        val key = sourceSessionKey(media, episode)
-        if (route == TvRoute.SOURCE) {
-            sourceExitSnapshot = null
-            sourceExitError = null
-            sourceExitKey = null
-            sourceExitRunning = false
-        }
-        val effectiveForce = force || key in failedSourceKeys
-        if (
-            !effectiveForce &&
-            sourceDiscoveryKey == key &&
-            (sourceDiscoveryJob?.isActive == true || sourceDiscoverySnapshot != null)
-        ) {
-            return
-        }
-
-        sourceDiscoveryGeneration += 1
-        val generation = sourceDiscoveryGeneration
-        val previousKey = sourceDiscoveryKey
-        val previousSnapshot = sourceDiscoverySnapshot
-        val retainPlayback = route == TvRoute.PLAYER
-        val retainedBundle = sourceBundle?.takeIf { retainPlayback && previousKey == key }
-        fun visibleBundle(next: SourceDiscoveryBundle): SourceDiscoveryBundle = if (retainedBundle != null)
-            next.copy(
-                sources = (retainedBundle.sources + next.sources).distinctBy { it.url },
-                subtitles = (retainedBundle.subtitles + next.subtitles).distinctBy { it.url },
-            ) else next
-
-        fun maybeAutoPlayWatchNext(next: SourceDiscoveryBundle) {
-            if (route != TvRoute.SOURCE || launcherAutoPlayKey != key) return
-            val candidate = next.sources
-                .asSequence()
-                .filter(StreamSource::isDirectPlayable)
-                .distinctBy { it.url.orEmpty().trim() }
-                .sortedWith(
-                    PlayerSourcePolicy.comparator(
-                        preferredQuality = runtime.settingsStore.preferredQuality().rankKey,
-                        originalLanguage = media.originalLanguage,
-                    )
-                )
-                .firstOrNull()
-                ?: return
-
-            launcherAutoPlayKey = null
-            holdSourceExitState(key)
-            sourceBundle = next
-            selectedSource = candidate
-            sourceDiscoveryControl?.stopPlugins()
-            playerReturnRoute = TvRoute.HOME
-            playerSessionId += 1
-            route = TvRoute.PLAYER
-        }
-
-        sourceDiscoveryJob?.cancel()
-        val discoveryControl = SourceDiscoveryControl()
-        sourceDiscoveryControl = discoveryControl
-        sourceDiscoveryKey = key
-        sourceDiscoverySnapshot = previousSnapshot
-            ?.takeIf { effectiveForce && previousKey == key }
-            ?.copy(
-                searching = true,
-                progress = "Refreshing sources…",
-                pluginsStopped = false,
-                sourcesStopped = false,
-                loadingProviders = emptyList(),
-            )
-        sourceDiscoveryError = null
-        if (!retainPlayback) {
-            sourceBundle = null
-            selectedSource = null
-        }
-
-        sourceDiscoveryJob = sourceDiscoveryScope.launch {
-            try {
-                val finalBundle = runtime.discover(
-                    item = media,
-                    episode = episode,
-                    forceRefresh = effectiveForce,
-                    discoveryControl = discoveryControl,
-                    onUpdate = { snapshot ->
-                        if (
-                            sourceDiscoveryGeneration == generation &&
-                            sourceDiscoveryKey == key
-                        ) {
-                            val displayedBundle = visibleBundle(snapshot.bundle)
-                            sourceDiscoverySnapshot = snapshot.copy(bundle = displayedBundle)
-                            sourceBundle = displayedBundle
-                            maybeAutoPlayWatchNext(displayedBundle)
-                            if (!snapshot.searching) {
-                                failedSourceKeys =
-                                    if (snapshot.bundle.sources.any { it.isDirectPlayable }) {
-                                        failedSourceKeys - key
-                                    } else {
-                                        failedSourceKeys + key
-                                    }
-                            }
-                        }
-                    },
-                )
-                if (
-                    sourceDiscoveryGeneration == generation &&
-                    sourceDiscoveryKey == key
-                ) {
-                    val displayedBundle = visibleBundle(finalBundle)
-                    sourceBundle = displayedBundle
-                    maybeAutoPlayWatchNext(displayedBundle)
-                }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (throwable: Throwable) {
-                if (
-                    sourceDiscoveryGeneration == generation &&
-                    sourceDiscoveryKey == key
-                ) {
-                    sourceDiscoveryError = throwable.message ?: "Source discovery failed"
-                    sourceDiscoverySnapshot = sourceDiscoverySnapshot?.copy(
-                        searching = false,
-                        loadingProviders = emptyList(),
-                    )
-                    failedSourceKeys = failedSourceKeys + key
-                }
-            } finally {
-                if (sourceDiscoveryGeneration == generation) {
-                    sourceDiscoveryJob = null
-                }
-            }
-        }
-    }
-
     LaunchedEffect(route, selectedMedia?.id, selectedMedia?.type, selectedEpisode?.id) {
         if (route != TvRoute.PLAYER) cancelEpisodePrefetch()
         when (route) {
@@ -992,12 +806,12 @@ fun VueoTvApp(
                     runtime.awaitConfiguredAddonsReady()
                 }
                 if (route == TvRoute.SOURCE && selectedMedia?.id == media.id) {
-                    startSourceDiscovery(media, selectedEpisode)
+                    sourceDiscovery.startSourceDiscovery(media, selectedEpisode, cancelEpisodePrefetch = ::cancelEpisodePrefetch)
                 }
             }
             TvRoute.PLAYER -> Unit
             else -> if (sourceDiscoveryJob?.isActive == true) {
-                stopSourceDiscovery(markStopped = false)
+                sourceDiscovery.stopSourceDiscovery(markStopped = false)
             }
         }
     }
@@ -1307,7 +1121,7 @@ fun VueoTvApp(
                     if (media == null) {
                         route = sourceReturnRoute
                     } else {
-                        val sessionKey = sourceSessionKey(media, selectedEpisode)
+                        val sessionKey = sourceDiscovery.sourceSessionKey(media, selectedEpisode)
                         val leavingSource = route != TvRoute.SOURCE
                         val holdingExit = leavingSource && sourceExitKey == sessionKey
                         val displayedSnapshot = if (holdingExit) {
@@ -1348,8 +1162,8 @@ fun VueoTvApp(
                             sourceOpenFailed = sourceOpenFailureKey == sessionKey,
                             onBack = {
                                 launcherAutoPlayKey = null
-                                holdSourceExitState(sessionKey)
-                                stopSourceDiscovery(markStopped = false)
+                                sourceDiscovery.holdSourceExitState(sessionKey)
+                                sourceDiscovery.stopSourceDiscovery(markStopped = false)
                                 detailReturnedFromSource = sourceReturnRoute == TvRoute.DETAIL
                                 if (detailReturnedFromSource) {
                                     PerformanceDiagnostics.captureRuntimeEvent(
@@ -1360,15 +1174,15 @@ fun VueoTvApp(
                             },
                             onRefresh = {
                                 sourceOpenFailureKey = null
-                                startSourceDiscovery(media, selectedEpisode, force = true)
+                                sourceDiscovery.startSourceDiscovery(media, selectedEpisode, force = true, cancelEpisodePrefetch = ::cancelEpisodePrefetch)
                             },
                             onStop = {
-                                stopSourceDiscovery(markStopped = true)
+                                sourceDiscovery.stopSourceDiscovery(markStopped = true)
                             },
                             onPlay = play@{ bundle, source ->
                                 if (route != TvRoute.SOURCE) return@play
                                 sourceOpenFailureKey = null
-                                holdSourceExitState(sessionKey)
+                                sourceDiscovery.holdSourceExitState(sessionKey)
                                 sourceBundle = bundle
                                 selectedSource = source
                                 sourceDiscoveryControl?.stopPlugins()
@@ -1398,7 +1212,7 @@ fun VueoTvApp(
                                 bundleState = sourceBundleState,
                                 sourcesSearching = sourceDiscoverySnapshot?.searching == true,
                                 pluginsStopped = sourceDiscoverySnapshot?.pluginsStopped == true,
-                                onRefreshSources = { startSourceDiscovery(media, selectedEpisode, force = true) },
+                                onRefreshSources = { sourceDiscovery.startSourceDiscovery(media, selectedEpisode, force = true, cancelEpisodePrefetch = ::cancelEpisodePrefetch) },
                                 sourcesStopped = sourceDiscoverySnapshot?.sourcesStopped == true,
                                 onStopSources = { sourceDiscoveryControl?.stopSources() },
                                 onRefreshSubtitles = {
@@ -1418,7 +1232,7 @@ fun VueoTvApp(
                                     route = playerReturnRoute
                                 },
                                 onSourceOpenFailed = if (playerReturnRoute == TvRoute.SOURCE) {
-                                    { sourceOpenFailureKey = sourceSessionKey(media, selectedEpisode) }
+                                    { sourceOpenFailureKey = sourceDiscovery.sourceSessionKey(media, selectedEpisode) }
                                 } else {
                                     null
                                 },
