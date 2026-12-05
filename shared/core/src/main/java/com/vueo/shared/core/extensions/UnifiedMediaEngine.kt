@@ -16,6 +16,10 @@ import com.vueo.shared.core.source.SourceRanker as CoreSourceRanker
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -127,6 +131,22 @@ class UnifiedMediaEngine(
         maxResults = maxResults,
         catalogOrder = catalogOrder,
     ))
+
+    suspend fun browseAnimeProgressive(
+        catalogOrder: List<String>,
+        onPartial: (List<MediaItem>) -> Unit,
+    ): List<MediaItem> = coroutineScope {
+        val updates = Channel<List<MediaItem>>(Channel.CONFLATED)
+        val publisher = launch { for (items in updates) onPartial(items) }
+        try {
+            withContext(Dispatchers.Default) {
+                browseUnfiltered(MediaBrowseKind.ANIME, catalogOrder = catalogOrder) { updates.trySend(it) }
+            }
+        } finally {
+            updates.close()
+            publisher.join()
+        }
+    }
 
     private val registry = InstalledExtensionRegistry()
     private val extensions: List<MediaExtension> get() = registry.installed()
@@ -895,68 +915,22 @@ class UnifiedMediaEngine(
         items: List<MediaItem>,
         query: String,
     ): List<MediaItem> {
-        val groups =
-            mutableListOf<
-                MutableList<MediaItem>
-            >()
-
-        items.forEach {
-            candidate ->
-
-            val candidateTitle =
-                searchCanonicalTitle(
-                    candidate
-                )
-            val candidateType =
-                searchCanonicalType(
-                    candidate.type
-                )
-            val candidateYear =
-                searchReleaseYear(
-                    candidate
-                )
-
-            val target =
-                groups.firstOrNull {
-                    group ->
-                    val sample =
-                        group.first()
-
-                    val sampleTitle =
-                        searchCanonicalTitle(
-                            sample
-                        )
-                    val sampleType =
-                        searchCanonicalType(
-                            sample.type
-                        )
-                    val sampleYear =
-                        searchReleaseYear(
-                            sample
-                        )
-
-                    candidateTitle.isNotBlank() &&
-                        candidateTitle ==
-                            sampleTitle &&
-                        candidateType ==
-                            sampleType &&
-                        (
-                            candidateYear == 0 ||
-                                sampleYear == 0 ||
-                                kotlin.math.abs(
-                                    candidateYear -
-                                        sampleYear
-                                ) <= 1
-                        )
-                }
-
-            if (target == null) {
-                groups +=
-                    mutableListOf(
-                        candidate
-                    )
-            } else {
+        val groups = mutableListOf<MutableList<MediaItem>>()
+        val buckets = mutableMapOf<Pair<String, String>, MutableList<MutableList<MediaItem>>>()
+        items.forEach { candidate ->
+            val title = searchCanonicalTitle(candidate)
+            val year = searchReleaseYear(candidate)
+            val bucket = buckets.getOrPut(title to searchCanonicalType(candidate.type)) { mutableListOf() }
+            val target = if (title.isBlank()) null else bucket.firstOrNull { group ->
+                val sampleYear = searchReleaseYear(group.first())
+                year == 0 || sampleYear == 0 || kotlin.math.abs(year - sampleYear) <= 1
+            }
+            if (target != null) {
                 target += candidate
+            } else {
+                val group = mutableListOf(candidate)
+                groups += group
+                bucket += group
             }
         }
 
@@ -1074,6 +1048,7 @@ class UnifiedMediaEngine(
         maxCatalogs: Int = 10,
         maxResults: Int = 80,
         catalogOrder: List<String> = emptyList(),
+        onPartial: ((List<MediaItem>) -> Unit)? = null,
     ): List<MediaItem> = coroutineScope {
         val orderIndex =
             catalogOrder
@@ -1125,51 +1100,33 @@ class UnifiedMediaEngine(
                 )
                 .take(maxCatalogs)
 
-        val loaded =
-            bindings
-                .map { binding ->
-                    async {
-                        try {
-                            withTimeoutOrNull(
-                                ADDON_REQUEST_TIMEOUT_MS
-                            ) {
-                                binding.extension
-                                    .catalog(
-                                        type = binding.catalog.type,
-                                        catalogId = binding.catalog.id,
-                                        extras = binding.extras,
-                                    )
-                                    .items
-                                    .map { item ->
-                                        item.withCatalogSource(
-                                            binding.extension.descriptor.name
-                                        )
-                                    }
-                            } ?: emptyList()
-                        } catch (
-                            cancelled: CancellationException
-                        ) {
-                            throw cancelled
-                        } catch (
-                            _: Throwable
-                        ) {
-                            emptyList()
-                        }
-                    }
+        val pages = arrayOfNulls<List<MediaItem>>(bindings.size)
+        val publicationLock = Mutex()
+        val loaded = bindings.mapIndexed { index, binding ->
+            async {
+                val items = try {
+                    withTimeoutOrNull(ADDON_REQUEST_TIMEOUT_MS) {
+                        binding.extension.catalog(
+                            type = binding.catalog.type,
+                            catalogId = binding.catalog.id,
+                            extras = binding.extras,
+                        ).items.filter { browseAccepts(kind, it) }
+                            .map { it.withCatalogSource(binding.extension.descriptor.name) }
+                    }.orEmpty()
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    emptyList()
                 }
-                .awaitAll()
-                .flatten()
-                .filter { item ->
-                    browseAccepts(
-                        kind = kind,
-                        item = item,
-                    )
+                if (onPartial != null && items.isNotEmpty()) publicationLock.withLock {
+                    pages[index] = items
+                    onPartial(mergeSearchDuplicates(pages.filterNotNull().flatten(), query = "").take(maxResults))
                 }
+                items
+            }
+        }.awaitAll().flatten()
 
-        mergeSearchDuplicates(
-            items = loaded,
-            query = "",
-        ).take(maxResults)
+        mergeSearchDuplicates(loaded, query = "").take(maxResults)
     }
 
     private fun browseExtras(

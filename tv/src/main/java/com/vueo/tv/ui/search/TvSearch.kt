@@ -92,7 +92,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.vueo.shared.core.media.CatalogRow
 import com.vueo.shared.core.media.MediaItem
-import com.vueo.tv.core.browseAnimeProgressive
 import com.vueo.tv.core.TvRuntime
 import com.vueo.tv.ui.TvDesign
 import com.vueo.tv.ui.TvNetworkImage
@@ -403,7 +402,7 @@ internal fun TvSearchScreen(
         if (session.animeBrowseContentVersion != contentVersion) session.animeBrowseItems = emptyList()
         animeDiscovering = true
         try {
-            val items = runtime.browseAnimeProgressive { partial ->
+            val items = runtime.engine.browseAnimeProgressive(runtime.content.catalogOrder()) { partial ->
                 session.animeBrowseItems = partial
             }
             session.animeBrowseItems = items

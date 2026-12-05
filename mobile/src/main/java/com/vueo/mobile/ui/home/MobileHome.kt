@@ -306,22 +306,6 @@ internal class MobileHomeRetainedState {
         internal set
 }
 
-private fun mergeHomeCatalogRows(
-    baseline: List<CatalogRow>,
-    fresh: List<CatalogRow>,
-): List<CatalogRow> {
-    if (baseline.isEmpty()) return fresh
-    if (fresh.isEmpty()) return baseline
-
-    val freshById = fresh.associateBy { it.id }
-
-    return baseline.map { row ->
-        freshById[row.id] ?: row
-    } + fresh.filter { freshRow ->
-        baseline.none { it.id == freshRow.id }
-    }
-}
-
 private fun MediaItem.homeFeaturedKey(): String =
     "${type.lowercase()}:$id"
 
@@ -563,7 +547,7 @@ internal fun HomeScreen(
                 .orEmpty()
 
         if (cachedRows.isNotEmpty()) {
-            catalogRows = mergeHomeCatalogRows(baseline = catalogRows, fresh = cachedRows)
+            catalogRows = HomeCatalogPolicy.mergeRows(baseline = catalogRows, fresh = cachedRows)
         }
 
         if (booting) {
@@ -612,7 +596,7 @@ internal fun HomeScreen(
                     disabledCatalogKeys,
                 onPartial = { partialRows ->
                     if (partialRows.isNotEmpty()) {
-                        catalogRows = mergeHomeCatalogRows(baseline = refreshBaseline, fresh = partialRows)
+                        catalogRows = HomeCatalogPolicy.mergeRows(baseline = refreshBaseline, fresh = partialRows)
                         loading = false
                     }
                 },

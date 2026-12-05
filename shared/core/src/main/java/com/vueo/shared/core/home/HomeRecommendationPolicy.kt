@@ -10,6 +10,15 @@ import com.vueo.shared.core.storage.LibraryPlaybackEntry
 import com.vueo.shared.core.storage.LibraryViewingPolicy
 
 object HomeCatalogPolicy {
+    fun mergeRows(baseline: List<CatalogRow>, fresh: List<CatalogRow>): List<CatalogRow> {
+        if (baseline.isEmpty()) return fresh
+        if (fresh.isEmpty()) return baseline
+
+        val freshById = fresh.associateBy { it.id }
+        val baselineIds = baseline.mapTo(hashSetOf()) { it.id }
+        return baseline.map { freshById[it.id] ?: it } + fresh.filterNot { it.id in baselineIds }
+    }
+
     private val sessionSeed = Random.nextLong()
 
     /** Stable addon order, preserving each manifest's original catalog order. */

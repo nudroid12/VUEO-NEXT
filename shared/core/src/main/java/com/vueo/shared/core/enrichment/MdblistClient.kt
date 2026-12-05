@@ -1,5 +1,6 @@
 package com.vueo.shared.core.enrichment
 
+import com.vueo.shared.core.storage.SettingsStore
 import android.net.Uri
 import com.vueo.shared.core.media.MediaItem
 import com.vueo.shared.core.enrichment.MetadataHttp
@@ -330,5 +331,22 @@ private fun formatDecimal(
             .toString()
     } else {
         rounded.toString()
+    }
+}
+
+
+fun filterMdblistRatings(
+    ratings: List<MediaRating>,
+    settings: SettingsStore,
+    includeMyAnimeList: Boolean = false,
+): List<MediaRating> = ratings.filter { rating ->
+    when (rating.source) {
+        "imdb" -> settings.mdblistImdbEnabled()
+        "tomatoes" -> settings.mdblistRottenTomatoesEnabled()
+        "metacritic" -> settings.mdblistMetacriticEnabled()
+        "tmdb" -> settings.mdblistTmdbRatingEnabled()
+        "trakt" -> settings.mdblistTraktEnabled()
+        "myanimelist" -> includeMyAnimeList
+        else -> false
     }
 }

@@ -13,6 +13,7 @@ import com.vueo.shared.core.extensions.UnifiedMediaEngine
 import com.vueo.shared.core.home.HomeCatalogPolicy
 import com.vueo.shared.core.enrichment.MediaRating
 import com.vueo.shared.core.enrichment.MdblistClient
+import com.vueo.shared.core.enrichment.filterMdblistRatings
 import com.vueo.shared.core.dna.UserDnaEngine
 import com.vueo.shared.core.dna.UserDnaPreferences
 import com.vueo.shared.core.media.CatalogRow
@@ -31,6 +32,7 @@ import com.vueo.shared.core.recommendation.RelatedContentOrchestrator
 import com.vueo.shared.core.source.SourceDiscoveryCache
 import com.vueo.shared.core.source.SourceDiscoveryEngine
 import com.vueo.shared.core.source.SourceDiscoveryRequest
+import com.vueo.shared.core.storage.ContentManagerStore
 import com.vueo.shared.core.storage.LibraryStore
 import com.vueo.shared.core.storage.PlaybackStore
 import com.vueo.shared.core.storage.ProfileStore
@@ -64,7 +66,7 @@ import kotlinx.coroutines.flow.collect
 class TvRuntime(context: Context) {
     private val appContext = context.applicationContext
 
-    val content = TvContentPreferences(appContext)
+    val content = ContentManagerStore(appContext)
     val profileStore = ProfileStore(appContext)
     val engine = UnifiedMediaEngine { profileStore.kidsAgeLimit() }
     // Match Mobile's proven Shared Core store semantics. TV is a separate
@@ -284,8 +286,7 @@ class TvRuntime(context: Context) {
                     traceHome("first_fresh_row", freshRows.size)
                 }
                 // Keep untouched cached rows visible while fresh rows replace them.
-                val combined = staleCached.map { freshRows[it.id] ?: it } +
-                    freshRows.values.filter { fresh -> staleCached.none { it.id == fresh.id } }
+                val combined = HomeCatalogPolicy.mergeRows(staleCached, freshRows.values.toList())
                 onPartial?.invoke(visibleHomeRows(combined))
             }
             Unit
@@ -535,18 +536,11 @@ class TvRuntime(context: Context) {
         if (!settingsStore.mdblistRatingsEnabled() || settingsStore.mdblistApiKey().isBlank()) {
             return emptyList()
         }
-        return MdblistClient.ratings(item, settingsStore.mdblistApiKey())
-            .filter { rating ->
-                when (rating.source) {
-                    "imdb" -> settingsStore.mdblistImdbEnabled()
-                    "tomatoes" -> settingsStore.mdblistRottenTomatoesEnabled()
-                    "metacritic" -> settingsStore.mdblistMetacriticEnabled()
-                    "tmdb" -> settingsStore.mdblistTmdbRatingEnabled()
-                    "trakt" -> settingsStore.mdblistTraktEnabled()
-                    "myanimelist" -> true
-                    else -> false
-                }
-            }
+        return filterMdblistRatings(
+            ratings = MdblistClient.ratings(item, settingsStore.mdblistApiKey()),
+            settings = settingsStore,
+            includeMyAnimeList = true,
+        )
     }
 
 

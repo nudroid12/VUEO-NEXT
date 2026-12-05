@@ -198,6 +198,7 @@ import com.vueo.shared.core.extensions.SourceRanker
 import com.vueo.shared.core.source.SourceDiscoveryCache
 import com.vueo.shared.core.extensions.CatalogDiscoveryCache
 import com.vueo.shared.core.enrichment.MdblistClient
+import com.vueo.shared.core.enrichment.filterMdblistRatings
 import com.vueo.shared.core.enrichment.MediaRating
 import com.vueo.shared.core.enrichment.TmdbEnhancementClient
 import com.vueo.shared.core.enrichment.ContentWarning
@@ -1043,33 +1044,7 @@ internal fun MediaDetailsScreen(
 
             if (!sessionCurrent()) return@launch
 
-            supplementalRatings =
-                fetched.filter {
-                    rating ->
-                    when (rating.source) {
-                        "imdb" ->
-                            settingsStore
-                                .mdblistImdbEnabled()
-
-                        "tomatoes" ->
-                            settingsStore
-                                .mdblistRottenTomatoesEnabled()
-
-                        "metacritic" ->
-                            settingsStore
-                                .mdblistMetacriticEnabled()
-
-                        "tmdb" ->
-                            settingsStore
-                                .mdblistTmdbRatingEnabled()
-
-                        "trakt" ->
-                            settingsStore
-                                .mdblistTraktEnabled()
-
-                        else -> false
-                    }
-                }
+            supplementalRatings = filterMdblistRatings(fetched, settingsStore)
 
             publishDetailsRatings(
                 item
