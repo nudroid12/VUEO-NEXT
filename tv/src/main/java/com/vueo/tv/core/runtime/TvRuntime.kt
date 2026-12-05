@@ -7,8 +7,7 @@ import android.util.Log
 import com.vueo.shared.core.extensions.AddonInstallationIdentity
 import com.vueo.shared.core.extensions.CatalogDiscoveryCache
 import com.vueo.shared.core.extensions.AddonConfigurationReloader
-import com.vueo.shared.core.extensions.ExtensionInstaller
-import com.vueo.shared.core.extensions.StremioAddonExtension
+import com.vueo.shared.core.extensions.AddonManager
 import com.vueo.shared.core.extensions.UnifiedMediaEngine
 import com.vueo.shared.core.home.HomeCatalogPolicy
 import com.vueo.shared.core.enrichment.MediaRating
@@ -376,7 +375,7 @@ class TvRuntime(context: Context) {
         }
         addonsPrepared = false
         try {
-            if (pruneRemoved) {
+            if (pruneRemoved) synchronized(engine) {
                 val configured = content.manifestUrls().map { it.trim() }.toSet()
                 engine.stremioAddons()
                     .filter { it.descriptor.baseUrl.trim() !in configured }
@@ -414,38 +413,24 @@ class TvRuntime(context: Context) {
         SourceDiscoveryCache.clearAll()
     }
 
+    private val addonManager = AddonManager(engine, content)
+
     suspend fun addAddon(manifestUrl: String) {
-        val normalized = com.vueo.shared.core.stremio.StremioUrls.normalizeManifest(manifestUrl)
-        val extension = StremioAddonExtension.fromManifestUrl(normalized)
-        content.add(extension.descriptor.baseUrl)
-        content.migrateAddonCatalogIdentity(extension.descriptor)
-        engine.install(extension) { content.isAddonEnabled(extension.descriptor.baseUrl) }
+        addonManager.install(manifestUrl)
         CatalogDiscoveryCache.clearAll(appContext)
     }
 
     suspend fun refreshAddon(manifestUrl: String) {
-        val extension = ExtensionInstaller.installStremioAddon(manifestUrl)
-        if (manifestUrl.trim() !in content.manifestUrls()) return
-        content.migrateAddonCatalogIdentity(extension.descriptor)
-        engine.install(extension) { content.isAddonEnabled(manifestUrl) }
-        CatalogDiscoveryCache.clearAll(appContext)
+        if (addonManager.refresh(manifestUrl)) CatalogDiscoveryCache.clearAll(appContext)
     }
 
     suspend fun removeAddon(manifestUrl: String) {
-        val normalized = manifestUrl.trim()
-        engine.stremioAddons()
-            .firstOrNull { it.descriptor.baseUrl == normalized }
-            ?.let { engine.uninstall(it.descriptor.installationId) }
-        content.remove(normalized)
+        addonManager.remove(manifestUrl)
         CatalogDiscoveryCache.clearAll(appContext)
     }
 
     suspend fun setAddonEnabled(manifestUrl: String, enabled: Boolean) {
-        val normalized = manifestUrl.trim()
-        content.setAddonEnabled(normalized, enabled)
-        engine.stremioAddons()
-            .firstOrNull { it.descriptor.baseUrl == normalized }
-            ?.let { engine.setExtensionEnabled(it.descriptor.installationId, enabled) }
+        addonManager.setEnabled(manifestUrl, enabled)
         CatalogDiscoveryCache.clearAll(appContext)
     }
 

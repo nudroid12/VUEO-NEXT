@@ -32,7 +32,7 @@ class AddonConfigurationReloader(
 
     private val reloadLock = Mutex()
     private val downloads = Semaphore(2)
-    private val publicationLock = Mutex()
+    private val addonManager = AddonManager(engine, store)
 
     suspend fun reload(
         forceRefresh: Boolean = false,
@@ -68,15 +68,8 @@ class AddonConfigurationReloader(
                             )
                             val extension = result.getOrNull()
                             if (extension != null) {
-                                val published = publicationLock.withLock {
-                                    currentCoroutineContext().ensureActive()
-                                    if (url !in configuredUrls()) false else {
-                                        store.migrateAddonCatalogIdentity(extension.descriptor)
-                                        engine.install(extension) { store.isAddonEnabled(url) }
-                                        true
-                                    }
-                                }
-                                if (published) onInstalled()
+                                currentCoroutineContext().ensureActive()
+                                if (addonManager.publishIfConfigured(extension, url)) onInstalled()
                             }
                             url to result
                         }
@@ -86,39 +79,41 @@ class AddonConfigurationReloader(
             currentCoroutineContext().ensureActive()
             // Preferences can change while network work is in flight. Do not
             // resurrect an addon removed during the fetch; use current toggles.
-            val configured = configuredUrls().toSet()
-            val removed = if (pruneRemoved) {
-                engine.stremioAddons().filter { it.descriptor.baseUrl.trim() !in configured }
-            } else {
-                emptyList()
-            }
-            removed.forEach { engine.uninstall(it.descriptor.installationId) }
-            var loaded = 0
-            var failed = 0
-            val conflicts = 0
-            prepared.forEach { (url, result) ->
-                if (url !in configured) return@forEach
-                val extension = result.getOrNull()
-                if (extension == null) {
-                    failed++
-                    return@forEach
+            synchronized(engine) {
+                val configured = configuredUrls().toSet()
+                val removed = if (pruneRemoved) {
+                    engine.stremioAddons().filter { it.descriptor.baseUrl.trim() !in configured }
+                } else {
+                    emptyList()
                 }
-                loaded++
+                removed.forEach { engine.uninstall(it.descriptor.installationId) }
+                var loaded = 0
+                var failed = 0
+                val conflicts = 0
+                prepared.forEach { (url, result) ->
+                    if (url !in configured) return@forEach
+                    val extension = result.getOrNull()
+                    if (extension == null) {
+                        failed++
+                        return@forEach
+                    }
+                    loaded++
+                }
+                // Apply enable/disable even when a refresh failed and the previous
+                // descriptor is retained. URLs added mid-fetch are handled on the
+                // next queued configuration revision.
+                engine.stremioAddons().forEach { extension ->
+                    val url = extension.descriptor.baseUrl.trim()
+                    if (url in configured) engine.setExtensionEnabled(extension.descriptor.installationId, store.isAddonEnabled(url))
+                }
+                Summary(
+                    loaded = loaded,
+                    reused = requested.count { it in installedUrls && !forceRefresh && it in configured },
+                    removed = removed.size,
+                    failed = failed,
+                    conflicts = conflicts,
+                )
             }
-            // Apply enable/disable even when a refresh failed and the previous
-            // descriptor is retained. URLs added mid-fetch are handled on the
-            // next queued configuration revision.
-            engine.stremioAddons().forEach { extension ->
-                val url = extension.descriptor.baseUrl.trim()
-                if (url in configured) engine.setExtensionEnabled(extension.descriptor.installationId, store.isAddonEnabled(url))
-            }
-            Summary(
-                loaded = loaded,
-                reused = requested.count { it in installedUrls && !forceRefresh && it in configured },
-                removed = removed.size,
-                failed = failed,
-                conflicts = conflicts,
-            )
         }
     }
 

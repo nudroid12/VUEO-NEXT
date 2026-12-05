@@ -180,7 +180,7 @@ import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
 import androidx.media3.common.MediaItem as Media3MediaItem
 import com.vueo.shared.core.extensions.AddonCategory
-import com.vueo.shared.core.extensions.ExtensionInstaller
+import com.vueo.shared.core.extensions.AddonManager
 import com.vueo.shared.core.extensions.primaryAddonCategory
 import com.vueo.shared.core.extensions.ExtensionKind
 import com.vueo.shared.core.extensions.MediaExtension
@@ -262,6 +262,7 @@ internal fun AddonsScreen(
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    val addonManager = remember(engine, store) { AddonManager(engine, store) }
 
     var installed by remember(contentVersion) {
         mutableStateOf(engine.stremioAddons())
@@ -391,14 +392,7 @@ internal fun AddonsScreen(
                                 ),
                             onEnabledChanged = {
                                 enabled ->
-                                store.setAddonEnabled(
-                                    addon.descriptor.baseUrl,
-                                    enabled,
-                                )
-                                engine.setExtensionEnabled(
-                                    addon.descriptor.installationId,
-                                    enabled,
-                                )
+                                addonManager.setEnabled(addon.descriptor.baseUrl, enabled)
                                 installed =
                                     engine.stremioAddons()
                                 onContentChanged()
@@ -420,31 +414,22 @@ internal fun AddonsScreen(
                                     refreshingId = addon.descriptor.installationId
                                     addonMessages.remove(addon.descriptor.installationId)
                                     try {
-                                    runCatching {
-                                        ExtensionInstaller.installStremioAddon(
-                                            addon.descriptor.baseUrl
-                                        )
-                                    }.onSuccess {
-                                        refreshed ->
-                                        if (addon.descriptor.baseUrl !in store.manifestUrls()) return@onSuccess
-                                        store.migrateAddonCatalogIdentity(refreshed.descriptor)
-                                        engine.install(refreshed) {
-                                            store.isAddonEnabled(refreshed.descriptor.baseUrl)
+                                        runCatching {
+                                            addonManager.refresh(addon.descriptor.baseUrl)
+                                        }.onSuccess { refreshed ->
+                                            if (!refreshed) return@onSuccess
+                                            installed = engine.stremioAddons()
+                                            onContentChanged()
+                                            addonMessages[addon.descriptor.installationId] = "Addon refreshed."
+                                        }.onFailure {
+                                            if (it is kotlinx.coroutines.CancellationException) throw it
+                                            addonMessages[addon.descriptor.installationId] = com.vueo.shared.core.extensions.AddonManagementMessage.failure(it)
                                         }
-                                        installed =
-                                            engine.stremioAddons()
-                                        onContentChanged()
-                                        addonMessages[addon.descriptor.installationId] = "Addon refreshed."
-                                    }.onFailure {
-                                        if (it is kotlinx.coroutines.CancellationException) throw it
-                                        addonMessages[addon.descriptor.installationId] = com.vueo.shared.core.extensions.AddonManagementMessage.failure(it)
-                                    }
                                     } finally { refreshingId = null }
                                 }
                             },
                             onDelete = {
-                                engine.uninstall(addon.descriptor.installationId)
-                                store.remove(addon.descriptor.baseUrl)
+                                addonManager.remove(addon.descriptor.baseUrl)
                                 installed = engine.stremioAddons()
                                 onContentChanged()
                             },
@@ -506,15 +491,8 @@ internal fun AddonsScreen(
                             status = null
 
                             runCatching {
-                                ExtensionInstaller.installStremioAddon(
-                                    manifestUrl.trim()
-                                )
-                            }.onSuccess { addon ->
-                                store.add(
-                                    addon.descriptor.baseUrl
-                                )
-                                store.migrateAddonCatalogIdentity(addon.descriptor)
-                                engine.install(addon) { store.isAddonEnabled(addon.descriptor.baseUrl) }
+                                addonManager.install(manifestUrl)
+                            }.onSuccess {
                                 installed = engine.stremioAddons()
                                 manifestUrl = ""
                                 showInstallDialog = false
