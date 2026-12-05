@@ -35,14 +35,6 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private data class DetailLibrarySnapshot(
-    val watchlisted: Boolean,
-    val movieWatched: Boolean,
-    val history: List<LibraryPlaybackEntry>,
-    val playbackEntries: List<LibraryPlaybackEntry>,
-    val watchedEpisodeKeys: Set<String>,
-)
-
 /**
  * TV Details follows Mobile's orchestration upstream:
  * instant shell -> identity preparation -> core metadata -> progressive extras.
@@ -182,14 +174,14 @@ fun TvDetailScreen(
             }
         }
 
-        val playbackTarget = detailPlaybackTargetEpisode(
+        val playbackTarget = ContinueWatchingPolicy.targetEpisode(
             media = media,
             entries = entries,
-            initialEntry = initialLibraryEntry.takeUnless { episodeManagementChanged },
+            initial = initialLibraryEntry.takeUnless { episodeManagementChanged },
             watchedEpisodes = watchedEpisodeKeys,
         )
         val target = playbackTarget
-            ?: orderedDetailEpisodes(media.episodes).firstOrNull()
+            ?: ContinueWatchingPolicy.firstFallbackEpisode(media.episodes)
 
         selectedSeason = target?.season
         selectedEpisode = target
@@ -244,17 +236,13 @@ fun TvDetailScreen(
         // Hydrate local library state without blocking the first Details frame.
         launch {
             val snapshot = PerformanceDiagnostics.measuredContext(Dispatchers.IO, "tv_details_library_flags_2", Tab.DETAILS) {
-                DetailLibrarySnapshot(
-                    watchlisted = runtime.readDetailLibrary { runtime.libraryStore.isWatchlisted(shell) },
-                    movieWatched = runtime.readDetailLibrary { runtime.libraryStore.isMarkedWatched(shell) },
-                    history = runtime.readDetailLibrary { runtime.libraryStore.history() },
-                    playbackEntries = runtime.readDetailLibrary { runtime.libraryStore.continueWatchingPlaybackEntries() },
-                    watchedEpisodeKeys = runtime.readDetailLibrary { runtime.libraryStore.watchedEpisodeKeys() },
-                )
+                runtime.readDetailLibrary { runtime.libraryStore.detailTitleSnapshot(shell) }
             }
             if (!sessionCurrent()) return@launch
-            watchlisted = watchlistUserOverride ?: snapshot.watchlisted
-            movieWatched = snapshot.movieWatched
+            if (item.id == shell.id && item.type == shell.type) {
+                watchlisted = watchlistUserOverride ?: snapshot.flags.watchlisted
+                movieWatched = snapshot.flags.markedWatched
+            }
             if (!episodeManagementChanged) {
                 history = snapshot.history
                 playbackEntries = snapshot.playbackEntries
@@ -294,12 +282,11 @@ fun TvDetailScreen(
         syncEpisodeSelection(core, entries = playbackEntries, preserveCurrent = true)
         launch {
             val flags = PerformanceDiagnostics.measuredContext(Dispatchers.IO, "tv_details_library_flags_6", Tab.DETAILS) {
-                runtime.readDetailLibrary { runtime.libraryStore.isWatchlisted(core) } to
-                    runtime.readDetailLibrary { runtime.libraryStore.isMarkedWatched(core) }
+                runtime.readDetailLibrary { runtime.libraryStore.detailTitleFlags(core) }
             }
             if (!sessionCurrent()) return@launch
-            watchlisted = watchlistUserOverride ?: flags.first
-            movieWatched = flags.second
+            watchlisted = watchlistUserOverride ?: flags.watchlisted
+            movieWatched = flags.markedWatched
         }
 
         // Match Mobile's perceived-load flow: core metadata is enough to
@@ -559,25 +546,6 @@ internal data class TvDetailPresentationState(
     val tmdbMoreLikeThisEnabled: Boolean,
     val primaryActionLabel: String,
 )
-
-private fun orderedDetailEpisodes(
-    episodes: List<EpisodeItem>,
-): List<EpisodeItem> {
-    val regularEpisodes = episodes.filter { it.season > 0 }
-    return (if (regularEpisodes.isNotEmpty()) regularEpisodes else episodes)
-        .sortedWith(
-            compareBy<EpisodeItem>(EpisodeItem::season)
-                .thenBy(EpisodeItem::episode)
-        )
-        .distinctBy { it.season to it.episode }
-}
-
-private fun detailPlaybackTargetEpisode(
-    media: MediaItem,
-    entries: List<LibraryPlaybackEntry>,
-    initialEntry: LibraryPlaybackEntry?,
-    watchedEpisodes: Set<String> = emptySet(),
-): EpisodeItem? = ContinueWatchingPolicy.targetEpisode(media, entries, initialEntry, watchedEpisodes)
 
 internal fun detailPlaybackEntry(
     media: MediaItem,

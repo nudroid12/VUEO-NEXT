@@ -53,6 +53,12 @@ object ContinueWatchingPolicy {
         return releaseMs <= nowMs
     }
 
+    fun firstFallbackEpisode(episodes: List<EpisodeItem>): EpisodeItem? {
+        val regularEpisodes = episodes.filter { it.season > 0 }
+        return regularEpisodes.ifEmpty { episodes }
+            .minWithOrNull(compareBy<EpisodeItem> { it.season }.thenBy { it.episode })
+    }
+
     fun targetEpisode(media: MediaItem, entries: List<LibraryPlaybackEntry>, initial: LibraryPlaybackEntry?, watchedEpisodes: Set<String> = emptySet()): EpisodeItem? {
         val matching = (entries + listOfNotNull(initial)).filter { it.media.id == media.id && it.media.type == media.type }
             .map { it.copy(media = media) }

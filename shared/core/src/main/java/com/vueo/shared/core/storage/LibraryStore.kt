@@ -14,6 +14,18 @@ data class LibraryDetailSnapshot(
     val continueWatching: List<LibraryPlaybackEntry>,
     val playbackEntries: List<LibraryPlaybackEntry>,
     val watchedEpisodeKeys: Set<String> = emptySet(),
+) {
+    fun isWatchlisted(media: MediaItem): Boolean =
+        watchlist.any { it.id == media.id && it.type == media.type }
+}
+
+data class LibraryTitleFlags(val watchlisted: Boolean, val markedWatched: Boolean)
+
+data class LibraryTitleDetailSnapshot(
+    val flags: LibraryTitleFlags,
+    val history: List<LibraryPlaybackEntry>,
+    val playbackEntries: List<LibraryPlaybackEntry>,
+    val watchedEpisodeKeys: Set<String>,
 )
 
 data class LibraryHomeSnapshot(
@@ -381,14 +393,37 @@ class LibraryStore(
         }
     }
 
+    /** Title flags can be refreshed after metadata resolves without reading playback history. */
+    @Synchronized
+    fun detailTitleFlags(media: MediaItem): LibraryTitleFlags = synchronized(SYNC_STORAGE_LOCK) {
+        LibraryTitleFlags(isWatchlisted(media), isMarkedWatched(media))
+    }
+
+    /** Lightweight Details snapshot for callers that display title flags and raw playback cursors. */
+    @Synchronized
+    fun detailTitleSnapshot(media: MediaItem): LibraryTitleDetailSnapshot = synchronized(SYNC_STORAGE_LOCK) {
+        val history = history()
+        val cursors = readContinueWatching()
+
+        LibraryTitleDetailSnapshot(
+            flags = detailTitleFlags(media),
+            history = history,
+            playbackEntries = kidsFilter(mergePlaybackEntries(cursors, history)),
+            watchedEpisodeKeys = watchedEpisodeKeys(),
+        )
+    }
+
+    private fun mergePlaybackEntries(
+        cursors: List<LibraryPlaybackEntry>,
+        history: List<LibraryPlaybackEntry>,
+    ): List<LibraryPlaybackEntry> =
+        (cursors + history).sortedByDescending { it.lastWatchedEpochMs }.distinctBy { it.mediaKey }
+
     private fun resolveContinueWatching(
         cursors: List<LibraryPlaybackEntry>,
         history: List<LibraryPlaybackEntry>,
     ): Pair<List<LibraryPlaybackEntry>, List<LibraryPlaybackEntry>> {
-        val playbackEntries =
-            (cursors + history)
-                .sortedByDescending { it.lastWatchedEpochMs }
-                .distinctBy { it.mediaKey }
+        val playbackEntries = mergePlaybackEntries(cursors, history)
         val hiddenTitleKeys =
             dismissedContinueWatchingKeys() +
                 markedWatchedKeys()
@@ -414,9 +449,7 @@ class LibraryStore(
     /** Dedicated title cursors survive the bounded 150-entry history. */
     @Synchronized
     fun continueWatchingPlaybackEntries(): List<LibraryPlaybackEntry> =
-        (readContinueWatching() + history()).sortedByDescending { it.lastWatchedEpochMs }
-            .distinctBy { it.mediaKey }
-            .let(::kidsFilter)
+        mergePlaybackEntries(readContinueWatching(), history()).let(::kidsFilter)
 
     fun activeContinueWatchingProfileId(): String = profileStore.activeProfileId()
 

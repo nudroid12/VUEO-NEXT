@@ -1,6 +1,5 @@
 package com.vueo.mobile.ui
 
-import com.vueo.shared.core.storage.ContinueWatchingPolicy
 
 import android.app.Activity
 import android.net.Uri
@@ -937,41 +936,6 @@ internal fun detailsPlaybackEntry(
                 true
             }
     }
-
-internal fun orderedDetailsEpisodes(
-    episodes: List<EpisodeItem>,
-): List<EpisodeItem> {
-    val regularEpisodes =
-        episodes.filter {
-            it.season > 0
-        }
-
-    return (
-        if (regularEpisodes.isNotEmpty()) {
-            regularEpisodes
-        } else {
-            episodes
-        }
-    )
-        .sortedWith(
-            compareBy<EpisodeItem> {
-                it.season
-            }.thenBy {
-                it.episode
-            }
-        )
-        .distinctBy {
-            it.season to
-                it.episode
-        }
-}
-
-internal fun detailsPlaybackTargetEpisode(
-    media: MediaItem,
-    entries: List<LibraryPlaybackEntry>,
-    initialEntry: LibraryPlaybackEntry?,
-    watchedEpisodes: Set<String> = emptySet(),
-): EpisodeItem? = ContinueWatchingPolicy.targetEpisode(media, entries, initialEntry, watchedEpisodes)
 
 internal fun moreLikeThisAttribution(
     usesTmdb: Boolean,

@@ -622,19 +622,17 @@ internal fun MediaDetailsScreen(
         }
 
         val playbackTarget =
-            detailsPlaybackTargetEpisode(
+            ContinueWatchingPolicy.targetEpisode(
                 media = media,
                 entries = entries,
-                initialEntry =
+                initial =
                     initialLibraryEntry.takeUnless { episodeManagementChanged },
                 watchedEpisodes = watchedEpisodeKeys,
             )
 
         val target =
             playbackTarget
-                ?: orderedDetailsEpisodes(
-                    media.episodes
-                ).firstOrNull()
+                ?: ContinueWatchingPolicy.firstFallbackEpisode(media.episodes)
 
         selectedSeason =
             target?.season
@@ -648,12 +646,7 @@ internal fun MediaDetailsScreen(
         dnaSnapshot: UserDnaSnapshot?,
         preserveCurrentEpisode: Boolean,
     ) {
-        val storedInWatchlist =
-            snapshot.watchlist.any { stored ->
-                stored.id == media.id &&
-                    stored.type == media.type
-            }
-        inWatchlist = watchlistUserOverride ?: storedInWatchlist
+        inWatchlist = watchlistUserOverride ?: snapshot.isWatchlisted(media)
 
         watchedEpisodeKeys = snapshot.watchedEpisodeKeys
         detailPlaybackEntries =
