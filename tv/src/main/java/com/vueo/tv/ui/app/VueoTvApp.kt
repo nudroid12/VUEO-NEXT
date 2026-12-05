@@ -48,7 +48,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import com.vueo.shared.core.media.EpisodeItem
 import com.vueo.shared.core.media.MediaItem
-import com.vueo.shared.core.media.SubtitleTrack
 import com.vueo.shared.core.search.MediaEntityTarget
 import com.vueo.shared.core.storage.LibraryPlaybackEntry
 import com.vueo.tv.core.TvRuntime
@@ -189,6 +188,9 @@ fun VueoTvApp(
     var sourceDiscoveryControl by sourceDiscovery.sourceDiscoveryControlState
     val episodeSwitch = remember(runtime, navigation, sourceDiscoveryScope, sourceDiscovery, playerSessionIdState) {
         TvEpisodeSwitchSession(runtime, navigation, sourceDiscoveryScope, sourceDiscovery, playerSessionIdState)
+    }
+    val subtitleRefresh = remember(runtime, navigation, sourceDiscovery, playerSessionIdState) {
+        TvSubtitleRefresh(runtime, navigation, sourceDiscovery, playerSessionIdState)
     }
     var launcherAutoPlayKey by sourceDiscovery.launcherAutoPlayKeyState
     val detailParentRevealTraceToken by navigation.detailParentRevealTraceTokenState
@@ -380,57 +382,6 @@ fun VueoTvApp(
         playerReturnRoute = TvRoute.HOME
         launcherAutoPlayKey = mediaKey
         route = TvRoute.SOURCE
-    }
-
-    suspend fun refreshPlayerSubtitles(
-        media: MediaItem,
-        episode: EpisodeItem?,
-        expectedVideoId: String,
-        expectedSession: Int,
-    ): Int {
-        val initialBundle = sourceBundle
-            ?.takeIf { it.videoId == expectedVideoId }
-            ?: return 0
-        val beforeUrls = initialBundle.subtitles.mapTo(linkedSetOf()) { it.url }
-        RuntimeDiagnostics.recordPlayerEvent(
-            "TV",
-            "SUBTITLE_REFRESH_START",
-            "video=$expectedVideoId existing=${beforeUrls.size}",
-        )
-
-        fun mergeIfCurrent(discovered: List<SubtitleTrack>) {
-            if (
-                route != TvRoute.PLAYER ||
-                playerSessionId != expectedSession ||
-                sourceBundle?.videoId != expectedVideoId
-            ) return
-            val current = sourceBundle ?: return
-            sourceBundle = current.copy(
-                subtitles = (current.subtitles + discovered).distinctBy { it.url },
-            )
-        }
-
-        val refreshed = runtime.refreshSubtitles(
-            item = media,
-            episode = episode,
-            onProgress = ::mergeIfCurrent,
-        )
-        mergeIfCurrent(refreshed)
-
-        val current = sourceBundle
-            ?.takeIf {
-                route == TvRoute.PLAYER &&
-                    playerSessionId == expectedSession &&
-                    it.videoId == expectedVideoId
-            }
-            ?: return 0
-        val added = current.subtitles.count { it.url !in beforeUrls }
-        RuntimeDiagnostics.recordPlayerEvent(
-            "TV",
-            "SUBTITLE_REFRESH_DONE",
-            "video=$expectedVideoId added=$added total=${current.subtitles.size}",
-        )
-        return added
     }
 
     LaunchedEffect(route, selectedMedia?.id, selectedMedia?.type, selectedEpisode?.id) {
@@ -851,7 +802,7 @@ fun VueoTvApp(
                                 sourcesStopped = sourceDiscoverySnapshot?.sourcesStopped == true,
                                 onStopSources = { sourceDiscoveryControl?.stopSources() },
                                 onRefreshSubtitles = {
-                                    refreshPlayerSubtitles(
+                                    subtitleRefresh.refreshPlayerSubtitles(
                                         media = media,
                                         episode = selectedEpisode,
                                         expectedVideoId = bundle.videoId,
