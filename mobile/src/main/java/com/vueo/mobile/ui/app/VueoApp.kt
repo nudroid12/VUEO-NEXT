@@ -1,7 +1,5 @@
 package com.vueo.mobile.ui
 
-import kotlinx.coroutines.flow.collect
-
 import com.vueo.shared.core.diagnostics.AppCrashReport
 import com.vueo.shared.core.diagnostics.CrashReportStore
 import com.vueo.shared.core.diagnostics.RuntimeDiagnostics
@@ -102,7 +100,6 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -167,8 +164,6 @@ import com.vueo.shared.core.extensions.ExtensionKind
 import com.vueo.shared.core.extensions.MediaExtension
 import com.vueo.shared.core.extensions.UnifiedMediaEngine
 import com.vueo.shared.core.extensions.SourceRanker
-import com.vueo.shared.core.source.SourceDiscoveryCache
-import com.vueo.shared.core.extensions.CatalogDiscoveryCache
 import com.vueo.shared.core.enrichment.MdblistClient
 import com.vueo.shared.core.enrichment.MediaRating
 import com.vueo.shared.core.enrichment.TmdbEnhancementClient
@@ -214,7 +209,6 @@ import com.vueo.shared.core.player.PlayerSourceRecoverySession
 import com.vueo.shared.core.player.PLAYER_REBUFFER_TIMEOUT_MS
 import com.vueo.shared.core.player.PLAYER_RECOVERY_SOURCE_TIMEOUT_MS
 import com.vueo.shared.core.player.PLAYER_STARTUP_TIMEOUT_MS
-import com.vueo.mobile.core.update.VueoUpdateManager
 import com.vueo.shared.core.media.SubtitleTrack
 import com.vueo.shared.core.plugin.PluginStore
 import com.vueo.shared.core.plugin.ProviderCodeSyncManager
@@ -239,7 +233,6 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 internal enum class AppTab {
@@ -497,40 +490,15 @@ fun VueoApp(
     }
     val restoringDetail = remember { selectedMedia != null }
 
-    val vueoSync = remember { com.vueo.shared.core.sync.VueoSyncService.get(context) }
-    DisposableEffect(vueoSync) { vueoSync.setForeground(true); onDispose { vueoSync.setForeground(false) } }
-    LaunchedEffect(vueoSync) {
-        vueoSync.dataRevision.collect { revision ->
-            if (revision > 0) libraryVersion++
-        }
-    }
-    LaunchedEffect(vueoSync) {
-        vueoSync.profileRevision.collect { revision -> if (revision > 0) profileVersion++ }
-    }
-    LaunchedEffect(vueoSync) {
-        vueoSync.integrationRevision.collect { revision ->
-            if (revision > 0) {
-                withContext(Dispatchers.IO) {
-                    CatalogDiscoveryCache.clearAll(context.applicationContext)
-                    SourceDiscoveryCache.clearAll()
-                }
-                contentVersion++
-            }
-        }
-    }
-    LaunchedEffect(vueoSync) {
-        vueoSync.configurationRevision.collect { revision ->
-            if (revision > 0) {
-                withContext(Dispatchers.IO) {
-                    reloadConfiguredAddons()
-                    providerCodeSync.syncMissing(pluginStore.repositories())
-                    CatalogDiscoveryCache.clearAll(context.applicationContext)
-                    SourceDiscoveryCache.clearAll()
-                }
-                contentVersion++
-            }
-        }
-    }
+    MobileSyncEffects(
+        onLibraryChanged = { libraryVersion++ },
+        onProfileChanged = { profileVersion++ },
+        onContentChanged = { contentVersion++ },
+        reloadConfiguration = {
+            reloadConfiguredAddons()
+            providerCodeSync.syncMissing(pluginStore.repositories())
+        },
+    )
 
     LaunchedEffect(pendingAccountReturn, booting, startupDestinationResolved, showProfilePicker) {
         if (pendingAccountReturn != null && !booting && startupDestinationResolved && !showProfilePicker) {
@@ -568,59 +536,30 @@ fun VueoApp(
         }
     }
 
-    LaunchedEffect(Unit) {
-        profileStore.ensureDefaultProfile()
-        if (!showProfilePicker) {
-            showProfilePicker = profileStore.shouldShowPickerOnStartup()
-            profilePickerOpenedFromApp = false
-        }
-        profileVersion++
-        startupDestinationResolved = true
-
-        CatalogDiscoveryCache
-            .restoreHome(
-                context.applicationContext
-            )
-
-        SourceDiscoveryCache
-            .clearExpired()
-
-        if (
-            settingsStore
-                .automaticUpdateChecksEnabled()
-        ) {
-            launch {
-                VueoUpdateManager.check(
-                    context = context.applicationContext,
-                    force = false,
-                )
+    MobileStartupEffect(
+        profileStore = profileStore,
+        settingsStore = settingsStore,
+        store = store,
+        pluginStore = pluginStore,
+        providerCodeSync = providerCodeSync,
+        reloadConfiguredAddons = { reloadConfiguredAddons() },
+        onProfileReady = {
+            if (!showProfilePicker) {
+                showProfilePicker = profileStore.shouldShowPickerOnStartup()
+                profilePickerOpenedFromApp = false
             }
-        }
-
-        store.seedDevelopmentDefaultsIfNeeded()
-        pluginStore.seedDevelopmentDefaultsIfNeeded()
-
-        launch {
-            providerCodeSync.syncMissing(
-                pluginStore.repositories()
-            )
-        }
-
-        // Local startup is complete at this point. Do not hold the entire app on
-        // remote addon manifests; cached Home can render while addon preparation
-        // runs through the same bounded coordinator as account/import reloads.
-        booting = false
-        contentVersion++
-
-        launch {
-            reloadConfiguredAddons()
-
-            // Trigger one catalog/search refresh after the configured addon set
-            // has settled. Avoid restarting Home once per manifest.
+            profileVersion++
+            startupDestinationResolved = true
+        },
+        onLocalStartupComplete = {
+            booting = false
+            contentVersion++
+        },
+        onAddonsPrepared = {
             addonsPrepared = true
             contentVersion++
-        }
-    }
+        },
+    )
 
     BackHandler(
         enabled =
