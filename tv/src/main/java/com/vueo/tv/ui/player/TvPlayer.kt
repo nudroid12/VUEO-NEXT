@@ -112,7 +112,6 @@ import com.vueo.shared.core.player.PlayerSourcePolicy
 import com.vueo.shared.core.source.SOURCE_RECOVERY_SOURCE_TIMEOUT_MS
 import com.vueo.shared.core.source.SOURCE_REBUFFER_TIMEOUT_MS
 import com.vueo.shared.core.source.SOURCE_STARTUP_TIMEOUT_MS
-import com.vueo.shared.core.source.SourceCandidate
 import com.vueo.shared.core.source.SourceRecoverySession
 import com.vueo.shared.core.source.SourceSelector
 import com.vueo.shared.core.storage.PlayerVideoFit
@@ -789,23 +788,13 @@ fun TvPlayerScreen(
         sourceRecoverySession.markFailed(activeSource.toSourceCandidateForPlayer())
         failedSourceUrls = sourceRecoverySession.failedSourceUrls()
         val latestSources = latestPlayableSources.value
-        val alternateCandidate = if (settings.autoSourceRecoveryEnabled()) {
-            val rankedCandidates = latestSources.map { it.toSourceCandidateForPlayer() }
-            val activeKey = SourceSelector.identityKey(activeSource.toSourceCandidateForPlayer())
-            val nextIndex = rankedCandidates.indexOfFirst { SourceSelector.identityKey(it) == activeKey } + 1
-            sourceRecoverySession.next(
-                rankedSources = rankedCandidates.drop(nextIndex) + rankedCandidates.take(nextIndex),
-                originalLanguage = media.originalLanguage,
-            )
-        } else {
-            null
-        }
-        val alternateKey = alternateCandidate?.let(SourceSelector::identityKey)
-        val alternate = alternateKey?.let { key ->
-            latestSources.firstOrNull {
-                SourceSelector.identityKey(it.toSourceCandidateForPlayer()) == key
-            }
-        }
+        val alternate = selectTvRecoverySource(
+            sourceRecoverySession = sourceRecoverySession,
+            activeSource = activeSource,
+            latestSources = latestSources,
+            originalLanguage = media.originalLanguage,
+            automaticRecoveryEnabled = settings.autoSourceRecoveryEnabled(),
+        )
 
         if (alternate != null) {
             resumeTargetMs = player.currentPosition.coerceAtLeast(positionMs).coerceAtLeast(0L)
@@ -2721,35 +2710,6 @@ fun TvPlayerScreen(
     }
 }
 
-
-private fun StreamSource.toSourceCandidateForPlayer(): SourceCandidate =
-    SourceCandidate(
-        id = buildString {
-            append(providerId)
-            append(':')
-            append(url ?: infoHash ?: name)
-            fileIndex?.let {
-                append(':')
-                append(it)
-            }
-        },
-        name = name,
-        url = url,
-        infoHash = infoHash,
-        fileIndex = fileIndex,
-        quality = quality,
-        codec = codec,
-        hdr = hdr,
-        audio = audio,
-        language = language,
-        sizeBytes = sizeBytes,
-        headers = headers,
-        rankBoost = rankBoost,
-        providerId = providerId,
-        providerName = providerName,
-        serverName = serverName,
-        mimeType = mimeType,
-    )
 
 private suspend fun applyAndConfirmTvSubtitleChoice(
     player: ExoPlayer,

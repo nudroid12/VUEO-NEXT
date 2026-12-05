@@ -1516,16 +1516,12 @@ internal fun PlayerScreen(
         failedSourceUrls =
             sourceRecoverySession.failedSourceUrls()
 
-        val alternate = if (
-            settingsStore.autoSourceRecoveryEnabled()
-        ) {
-            sourceRecoverySession.next(
-                rankedSources = playableSources,
-                originalLanguage = media.originalLanguage,
-            )
-        } else {
-            null
-        }
+        val alternate = selectMobileRecoverySource(
+            sourceRecoverySession = sourceRecoverySession,
+            playableSources = playableSources,
+            originalLanguage = media.originalLanguage,
+            automaticRecoveryEnabled = settingsStore.autoSourceRecoveryEnabled(),
+        )
 
         if (alternate != null) {
             recoveryInProgress = true
