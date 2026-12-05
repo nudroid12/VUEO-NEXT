@@ -46,7 +46,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
-import com.vueo.shared.core.source.SourceDiscoveryControl
 import com.vueo.shared.core.media.EpisodeItem
 import com.vueo.shared.core.media.MediaItem
 import com.vueo.shared.core.media.StreamSource
@@ -56,8 +55,6 @@ import com.vueo.shared.core.player.PrefetchedSourceValidation
 import com.vueo.shared.core.search.MediaEntityTarget
 import com.vueo.shared.core.storage.LibraryPlaybackEntry
 import com.vueo.tv.core.TvRuntime
-import com.vueo.shared.core.source.SourceDiscoveryBundle
-import com.vueo.shared.core.source.SourceDiscoverySnapshot
 import com.vueo.tv.detail.TvDetailScreen
 import com.vueo.tv.home.TvHomeFocusMemory
 import com.vueo.tv.home.TvHomeScreen
@@ -193,17 +190,10 @@ fun VueoTvApp(
     var sourceExitKey by sourceDiscovery.sourceExitKeyState
     var sourceExitRunning by sourceDiscovery.sourceExitRunningState
     var sourceDiscoveryJob by sourceDiscovery.sourceDiscoveryJobState
-    var sourceDiscoveryGeneration by sourceDiscovery.sourceDiscoveryGenerationState
     var sourceDiscoveryControl by sourceDiscovery.sourceDiscoveryControlState
-    var episodePrefetch by remember { mutableStateOf<TvEpisodePrefetch?>(null) }
-    var playingEpisodePrefetch by remember { mutableStateOf<TvEpisodePrefetch?>(null) }
-    var failedSourceKeys by sourceDiscovery.failedSourceKeysState
-    var switchingEpisode by remember { mutableStateOf<EpisodeItem?>(null) }
-    var switchingPreferredSource by remember { mutableStateOf<StreamSource?>(null) }
-    var switchingBundle by remember { mutableStateOf<SourceDiscoveryBundle?>(null) }
-    var switchingError by remember { mutableStateOf<String?>(null) }
-    var switchingShowSources by remember { mutableStateOf(false) }
-    var switchingCommitted by remember { mutableStateOf(false) }
+    val episodeSwitch = remember(runtime, navigation, sourceDiscoveryScope, sourceDiscovery, playerSessionIdState) {
+        TvEpisodeSwitchSession(runtime, navigation, sourceDiscoveryScope, sourceDiscovery, playerSessionIdState)
+    }
     var launcherAutoPlayKey by sourceDiscovery.launcherAutoPlayKeyState
     val detailParentRevealTraceToken by navigation.detailParentRevealTraceTokenState
     val detailParentRevealRoute by navigation.detailParentRevealRouteState
@@ -447,29 +437,22 @@ fun VueoTvApp(
         return added
     }
 
-    fun cancelEpisodePrefetch() {
-        playingEpisodePrefetch?.cancel()
-        playingEpisodePrefetch = null
-        episodePrefetch?.cancel()
-        episodePrefetch = null
-    }
-
     fun startEpisodePrefetch(
         target: EpisodeItem,
         current: StreamSource,
         seedSubtitles: List<SubtitleTrack> = emptyList(),
     ) {
         val media = selectedMedia ?: return
-        if (route != TvRoute.PLAYER || switchingEpisode != null) return
-        if (episodePrefetch?.originSession == playerSessionId) return
-        if (episodePrefetch?.claimed == true) {
+        if (route != TvRoute.PLAYER || episodeSwitch.switchingEpisode != null) return
+        if (episodeSwitch.episodePrefetch?.originSession == playerSessionId) return
+        if (episodeSwitch.episodePrefetch?.claimed == true) {
             // A short episode can reach its prefetch window while its own
             // subtitle retries are still finishing. Keep those retries alive.
-            playingEpisodePrefetch?.cancel()
-            playingEpisodePrefetch = episodePrefetch
-            episodePrefetch = null
+            episodeSwitch.playingEpisodePrefetch?.cancel()
+            episodeSwitch.playingEpisodePrefetch = episodeSwitch.episodePrefetch
+            episodeSwitch.episodePrefetch = null
         } else {
-            episodePrefetch?.cancel()
+            episodeSwitch.episodePrefetch?.cancel()
         }
         val pending = TvEpisodePrefetch(
             mediaKey = "${media.type}:${media.id}",
@@ -478,7 +461,7 @@ fun VueoTvApp(
             preferredSource = current,
             seedSubtitles = seedSubtitles,
         )
-        episodePrefetch = pending
+        episodeSwitch.episodePrefetch = pending
         RuntimeDiagnostics.recordPlayerEvent("TV", "NEXT_PREFETCH_START",
             "episode=S${target.season}E${target.episode} provider=${current.providerName}")
         pending.job = sourceDiscoveryScope.launch {
@@ -489,7 +472,7 @@ fun VueoTvApp(
                     discoverSubtitles = seedSubtitles.isEmpty(),
                     discoveryControl = pending.control,
                     onUpdate = { snapshot ->
-                        if (episodePrefetch === pending || playingEpisodePrefetch === pending) {
+                        if (episodeSwitch.episodePrefetch === pending || episodeSwitch.playingEpisodePrefetch === pending) {
                             pending.subtitlesResolved = snapshot.subtitlesResolved
                             val previous = pending.bundle
                             pending.bundle = snapshot.bundle.copy(subtitles =
@@ -532,7 +515,7 @@ fun VueoTvApp(
         checkpointSeconds: Int,
     ) {
         repeat(2) {
-            val pending = episodePrefetch
+            val pending = episodeSwitch.episodePrefetch
             if (pending == null) {
                 startEpisodePrefetch(target, current)
                 return
@@ -543,7 +526,7 @@ fun VueoTvApp(
             var handled = false
 
             pending.validationMutex.withLock {
-                if (episodePrefetch !== pending || pending.claimed) {
+                if (episodeSwitch.episodePrefetch !== pending || pending.claimed) {
                     return@withLock
                 }
                 if (
@@ -586,9 +569,9 @@ fun VueoTvApp(
 
             if (!handled) return@repeat
             if (!restart) return
-            if (episodePrefetch === pending) {
+            if (episodeSwitch.episodePrefetch === pending) {
                 pending.cancel()
-                episodePrefetch = null
+                episodeSwitch.episodePrefetch = null
                 RuntimeDiagnostics.recordPlayerEvent(
                     "TV",
                     "NEXT_PREFETCH_REFRESH",
@@ -604,209 +587,15 @@ fun VueoTvApp(
         }
     }
 
-    fun cancelEpisodeSwitch() {
-        cancelEpisodePrefetch()
-        sourceDiscovery.stopSourceDiscovery(markStopped = true)
-        switchingEpisode = null
-        switchingPreferredSource = null
-        switchingBundle = null
-        switchingError = null
-        switchingShowSources = false
-        switchingCommitted = false
-    }
-
-    fun commitEpisodeSwitch(target: EpisodeItem, nextBundle: SourceDiscoveryBundle, candidate: StreamSource) {
-        if (route != TvRoute.PLAYER || switchingEpisode?.id != target.id) return
-        switchingCommitted = true
-        switchingError = null
-        switchingShowSources = false
-        selectedEpisode = target
-        initialPositionMs = 0L
-        sourceBundle = nextBundle
-        sourceDiscoveryControl?.stopPlugins()
-        selectedSource = candidate
-        playerSessionId += 1
-    }
-
-    fun startEpisodeSwitch(target: EpisodeItem, force: Boolean = false, preferredSource: StreamSource? = selectedSource) {
-        val media = selectedMedia ?: return
-        if (route != TvRoute.PLAYER) return
-        if (!force && switchingEpisode != null) return
-        val prefetched = episodePrefetch?.takeIf {
-            !force && it.reusable("${media.type}:${media.id}", playerSessionId, target,
-                preferredSource, android.os.SystemClock.elapsedRealtime())
-        }
-        playingEpisodePrefetch?.cancel()
-        playingEpisodePrefetch = null
-        if (prefetched == null) cancelEpisodePrefetch()
-        else prefetched.claimed = true
-        sourceDiscoveryGeneration += 1
-        val generation = sourceDiscoveryGeneration
-        sourceDiscoveryJob?.cancel()
-        val discoveryControl = SourceDiscoveryControl()
-        sourceDiscoveryControl = prefetched?.control ?: discoveryControl
-        switchingEpisode = target
-        switchingPreferredSource = preferredSource
-        switchingBundle = null
-        switchingError = null
-        switchingShowSources = false
-        switchingCommitted = false
-        val targetKey = sourceDiscovery.sourceSessionKey(media, target)
-        sourceDiscoveryKey = targetKey
-        sourceDiscoverySnapshot = null
-        sourceDiscoveryError = null
-        var committed = false
-        val preferredQuality = runtime.settingsStore.preferredQuality().rankKey
-        var lastSubtitleCount = -1
-        var waitLogged = false
-
-        fun publishCommittedSubtitles(nextBundle: SourceDiscoveryBundle) {
-            if (
-                sourceDiscoveryGeneration != generation ||
-                route != TvRoute.PLAYER ||
-                selectedEpisode?.id != target.id ||
-                sourceBundle?.videoId != nextBundle.videoId
-            ) return
-            val previous = sourceBundle ?: return
-            val mergedSubtitles = (previous.subtitles + nextBundle.subtitles).distinctBy { it.url }
-            if (mergedSubtitles != previous.subtitles) {
-                sourceBundle = previous.copy(subtitles = mergedSubtitles)
-                RuntimeDiagnostics.recordPlayerEvent(
-                    "TV",
-                    "NEXT_SUBTITLES_HANDOFF",
-                    "episode=S${target.season}E${target.episode} tracks=${mergedSubtitles.size}",
-                )
-            }
-        }
-
-        RuntimeDiagnostics.recordPlayerEvent("TV", "NEXT_START",
-            "episode=S${target.season}E${target.episode} provider=${preferredSource?.providerName.orEmpty()} server=${preferredSource?.let(com.vueo.shared.core.player.PlayerSourceDisplay::title).orEmpty()}")
-
-        fun accept(nextBundle: SourceDiscoveryBundle, completed: Boolean) {
-            if (sourceDiscoveryGeneration != generation || route != TvRoute.PLAYER) return
-            switchingBundle = nextBundle
-            if (nextBundle.subtitles.size != lastSubtitleCount) {
-                lastSubtitleCount = nextBundle.subtitles.size
-                RuntimeDiagnostics.recordPlayerEvent("TV", "NEXT_SUBTITLES_RECEIVED",
-                    "episode=S${target.season}E${target.episode} tracks=$lastSubtitleCount committed=$committed")
-            }
-            if (committed || (switchingCommitted && selectedEpisode?.id == target.id)) {
-                // Late subtitle results belong to the committed episode even after the
-                // source was selected and the new Player composable already started.
-                publishCommittedSubtitles(nextBundle)
-                return
-            }
-            val preferredProviderDone = preferredSource == null ||
-                sourceDiscoverySnapshot?.completedSourceProviders.orEmpty().any {
-                    it.trim().equals(preferredSource.providerName.trim(), true)
-                } || sourceDiscoverySnapshot?.let { snapshot ->
-                    snapshot.plannedSourceProviders.none {
-                        it.trim().equals(preferredSource?.providerName?.trim(), true)
-                    }
-                } == true
-            val candidate = com.vueo.shared.core.player.NextEpisodeSourcePolicy.select(
-                sources = nextBundle.sources, current = preferredSource,
-                preferredProviderDone = preferredProviderDone, completed = completed,
-                preferredQuality = preferredQuality, originalLanguage = media.originalLanguage,
-            )
-            if (candidate == null && !preferredProviderDone && !waitLogged && nextBundle.sources.isNotEmpty()) {
-                waitLogged = true
-                RuntimeDiagnostics.recordPlayerEvent("TV", "NEXT_WAIT_CURRENT_PROVIDER",
-                    "episode=S${target.season}E${target.episode} fallbackSources=${nextBundle.sources.size}")
-            }
-            if (candidate != null) {
-                RuntimeDiagnostics.recordPlayerEvent("TV", "NEXT_SOURCE_SELECTED",
-                    "episode=S${target.season}E${target.episode} provider=${candidate.providerName} server=${com.vueo.shared.core.player.PlayerSourceDisplay.title(candidate)} preferredProviderDone=$preferredProviderDone")
-                committed = true
-                failedSourceKeys = failedSourceKeys - targetKey
-                commitEpisodeSwitch(target, nextBundle, candidate)
-            } else if (completed) {
-                failedSourceKeys = failedSourceKeys + targetKey
-                switchingError = "No playable source found for this episode."
-            }
-        }
-
-        fun withPrefetchedSubtitles(next: SourceDiscoveryBundle): SourceDiscoveryBundle = next.copy(
-            subtitles = (prefetched?.bundle?.subtitles.orEmpty() + next.subtitles).distinctBy { it.url },
-        )
-        prefetched?.onSubtitles = {
-            if (sourceDiscoveryGeneration == generation && route == TvRoute.PLAYER) {
-                switchingBundle = switchingBundle?.let(::withPrefetchedSubtitles)
-                sourceDiscoverySnapshot = sourceDiscoverySnapshot?.let {
-                    it.copy(bundle = withPrefetchedSubtitles(it.bundle),
-                        subtitlesResolved = prefetched?.subtitlesResolved == true)
-                }
-                prefetched?.bundle?.let(::publishCommittedSubtitles)
-            }
-        }
-        sourceDiscoveryJob = sourceDiscoveryScope.launch {
-            try {
-                if (prefetched != null) {
-                    // Await the existing filtered scan, never start a duplicate.
-                    prefetched.sourcesReady.await()
-                    if (sourceDiscoveryGeneration != generation || route != TvRoute.PLAYER) return@launch
-                    val standby = prefetched.bundle
-                    val matched = prefetched.matchedSource
-                    if (!prefetched.failed && standby != null && matched != null) {
-                        sourceDiscoveryControl = prefetched.control
-                        sourceDiscoverySnapshot = SourceDiscoverySnapshot(
-                            bundle = standby, rawCount = standby.sources.size, notice = null,
-                            searching = false, progress = "Next episode ready", firstResultMs = null,
-                            providerOrder = listOf(matched.providerName), fromCache = false,
-                            subtitlesResolved = prefetched.subtitlesResolved, sourcesStopped = true, pluginsStopped = true,
-                            completedSourceProviders = listOf(matched.providerName),
-                            plannedSourceProviders = listOf(matched.providerName),
-                        )
-                        accept(standby, completed = true)
-                        prefetched.job?.join()
-                        prefetched.bundle?.let(::publishCommittedSubtitles)
-                        return@launch
-                    }
-                    RuntimeDiagnostics.recordPlayerEvent("TV", "NEXT_PREFETCH_FALLBACK",
-                        "episode=S${target.season}E${target.episode} matchingServer=false")
-                }
-                sourceDiscoveryControl = discoveryControl
-                val result = runtime.discover(
-                    item = media,
-                    episode = target,
-                    forceRefresh = force || targetKey in failedSourceKeys,
-                    discoveryControl = discoveryControl,
-                    // The prefetch subtitle worker remains the owner during fallback.
-                    discoverSubtitles = prefetched == null || prefetched.failed,
-                    onUpdate = { snapshot ->
-                        if (sourceDiscoveryGeneration == generation && route == TvRoute.PLAYER) {
-                            val merged = snapshot.copy(bundle = withPrefetchedSubtitles(snapshot.bundle))
-                            sourceDiscoverySnapshot = merged
-                            accept(merged.bundle, completed = !merged.searching)
-                        }
-                    },
-                )
-                accept(withPrefetchedSubtitles(result), completed = true)
-                prefetched?.job?.join()
-                RuntimeDiagnostics.recordPlayerEvent("TV", "NEXT_DISCOVERY_FINISHED",
-                    "episode=S${target.season}E${target.episode} sources=${result.sources.size} subtitleTracks=${result.subtitles.size}")
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (error: Throwable) {
-                if (sourceDiscoveryGeneration == generation && route == TvRoute.PLAYER && !committed) {
-                    failedSourceKeys = failedSourceKeys + targetKey
-                    switchingError = error.message ?: "Episode source discovery failed."
-                }
-            } finally {
-                if (sourceDiscoveryGeneration == generation) sourceDiscoveryJob = null
-            }
-        }
-    }
-
     LaunchedEffect(route, selectedMedia?.id, selectedMedia?.type, selectedEpisode?.id) {
-        if (route != TvRoute.PLAYER) cancelEpisodePrefetch()
+        if (route != TvRoute.PLAYER) episodeSwitch.cancelEpisodePrefetch()
         when (route) {
             TvRoute.SOURCE -> selectedMedia?.let { media ->
                 if (launcherAutoPlayKey != null) {
                     runtime.awaitConfiguredAddonsReady()
                 }
                 if (route == TvRoute.SOURCE && selectedMedia?.id == media.id) {
-                    sourceDiscovery.startSourceDiscovery(media, selectedEpisode, cancelEpisodePrefetch = ::cancelEpisodePrefetch)
+                    sourceDiscovery.startSourceDiscovery(media, selectedEpisode, cancelEpisodePrefetch = episodeSwitch::cancelEpisodePrefetch)
                 }
             }
             TvRoute.PLAYER -> Unit
@@ -1174,7 +963,7 @@ fun VueoTvApp(
                             },
                             onRefresh = {
                                 sourceOpenFailureKey = null
-                                sourceDiscovery.startSourceDiscovery(media, selectedEpisode, force = true, cancelEpisodePrefetch = ::cancelEpisodePrefetch)
+                                sourceDiscovery.startSourceDiscovery(media, selectedEpisode, force = true, cancelEpisodePrefetch = episodeSwitch::cancelEpisodePrefetch)
                             },
                             onStop = {
                                 sourceDiscovery.stopSourceDiscovery(markStopped = true)
@@ -1212,7 +1001,7 @@ fun VueoTvApp(
                                 bundleState = sourceBundleState,
                                 sourcesSearching = sourceDiscoverySnapshot?.searching == true,
                                 pluginsStopped = sourceDiscoverySnapshot?.pluginsStopped == true,
-                                onRefreshSources = { sourceDiscovery.startSourceDiscovery(media, selectedEpisode, force = true, cancelEpisodePrefetch = ::cancelEpisodePrefetch) },
+                                onRefreshSources = { sourceDiscovery.startSourceDiscovery(media, selectedEpisode, force = true, cancelEpisodePrefetch = episodeSwitch::cancelEpisodePrefetch) },
                                 sourcesStopped = sourceDiscoverySnapshot?.sourcesStopped == true,
                                 onStopSources = { sourceDiscoveryControl?.stopSources() },
                                 onRefreshSubtitles = {
@@ -1228,7 +1017,7 @@ fun VueoTvApp(
                                 playerSessionId = playbackSession,
                                 manualSourceSelection = playbackSession == manualSourceSessionId,
                                 onBack = {
-                                    cancelEpisodeSwitch()
+                                    episodeSwitch.cancelEpisodeSwitch()
                                     route = playerReturnRoute
                                 },
                                 onSourceOpenFailed = if (playerReturnRoute == TvRoute.SOURCE) {
@@ -1237,44 +1026,38 @@ fun VueoTvApp(
                                     null
                                 },
                                 onLibraryChanged = { notifyLibraryChanged() },
-                                onPlayNextEpisode = { target, current -> startEpisodeSwitch(target, preferredSource = current) },
+                                onPlayNextEpisode = { target, current -> episodeSwitch.startEpisodeSwitch(target, preferredSource = current) },
                                 onPrefetchNextEpisode = { target, current -> startEpisodePrefetch(target, current) },
                                 onValidateNextEpisodePrefetch = { target, current, checkpointSeconds ->
                                     validateEpisodePrefetch(target, current, checkpointSeconds)
                                 },
                                 onActiveSourceChanged = { current ->
-                                    episodePrefetch?.takeIf {
+                                    episodeSwitch.episodePrefetch?.takeIf {
                                         !it.claimed && !com.vueo.shared.core.player.NextEpisodeSourcePolicy.sameServer(it.preferredSource, current)
-                                    }?.let { cancelEpisodePrefetch() }
+                                    }?.let { episodeSwitch.cancelEpisodePrefetch() }
                                 },
-                                episodeSwitching = switchingEpisode != null,
+                                episodeSwitching = episodeSwitch.switchingEpisode != null,
                                 onEpisodeFrameReady = {
-                                    if (playerSessionId == playbackSession && switchingCommitted && switchingEpisode?.id == bundle.videoId) {
-                                        switchingEpisode = null
-                                        switchingError = null
-                                        switchingShowSources = false
-                                    }
+                                    episodeSwitch.onEpisodeFrameReady(playbackSession, bundle.videoId)
                                 },
                                 onEpisodePlaybackFailed = { message ->
-                                    if (playerSessionId == playbackSession && switchingCommitted && switchingEpisode?.id == bundle.videoId) {
-                                        switchingError = message
-                                    }
+                                    episodeSwitch.onEpisodePlaybackFailed(playbackSession, bundle.videoId, message)
                                 },
                             )
                         }
-                        switchingEpisode?.let { target ->
+                        episodeSwitch.switchingEpisode?.let { target ->
                             TvEpisodeSwitchOverlay(
                                 episode = target,
                                 fallbackImage = media.background,
-                                error = switchingError,
-                                showSources = switchingShowSources,
-                                sources = switchingBundle?.sources.orEmpty().filter { it.isDirectPlayable },
-                                onRetry = { startEpisodeSwitch(target, force = true, preferredSource = switchingPreferredSource) },
-                                onShowSources = { switchingShowSources = true },
+                                error = episodeSwitch.switchingError,
+                                showSources = episodeSwitch.switchingShowSources,
+                                sources = episodeSwitch.switchingBundle?.sources.orEmpty().filter { it.isDirectPlayable },
+                                onRetry = { episodeSwitch.retryEpisodeSwitch(target) },
+                                onShowSources = episodeSwitch::showEpisodeSources,
                                 onSelectSource = { candidate ->
-                                    switchingBundle?.let { commitEpisodeSwitch(target, it, candidate) }
+                                    episodeSwitch.selectEpisodeSource(target, candidate)
                                 },
-                                onCancel = { cancelEpisodeSwitch() },
+                                onCancel = episodeSwitch::cancelEpisodeSwitch,
                             )
                         }
                     }
