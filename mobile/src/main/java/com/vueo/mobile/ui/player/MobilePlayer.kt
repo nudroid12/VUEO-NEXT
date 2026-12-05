@@ -267,8 +267,6 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlin.math.roundToInt
 
 private fun extractPlayerImdbId(value: String?): String? =
@@ -299,29 +297,8 @@ private fun Context.setPlayerSubtitleDelayMs(
 private const val LATE_SUBTITLE_TRACK_REFRESH_ATTEMPTS = 60
 private const val LATE_SUBTITLE_TRACK_REFRESH_INTERVAL_MS = 100L
 
-// Player persistence is serialized off the UI thread so progress/history JSON
-// work cannot stall player navigation or race older snapshots over newer ones.
-private val mobilePlayerPersistenceScope =
-    CoroutineScope(SupervisorJob() + Dispatchers.IO)
 private val mobilePlayerCleanupScope =
     CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-private val mobilePlayerPersistenceMutex = Mutex()
-
-private fun enqueueMobilePlayerPersistence(
-    block: () -> Unit,
-    afterPersist: (() -> Unit)? = null,
-) {
-    mobilePlayerPersistenceScope.launch {
-        mobilePlayerPersistenceMutex.withLock {
-            block()
-        }
-        afterPersist?.let { callback ->
-            withContext(Dispatchers.Main.immediate) {
-                callback()
-            }
-        }
-    }
-}
 
 @Composable
 private fun PlayerContentWarningsOverlay(
@@ -1083,38 +1060,16 @@ internal fun PlayerScreen(
         clearPlaybackPosition: Boolean = false,
         notifyLibrary: Boolean = false,
     ) {
-        // Capture on the caller thread before dispatch. This immediately publishes
-        // the newest cursor for a rapid Back -> reopen, while persistence remains
-        // off Main. Completion naturally normalizes resumePositionMs to 0.
-        val playbackSnapshot =
-            if (clearPlaybackPosition) {
-                playbackStore.capturePosition(
-                    mediaKey = mediaKey,
-                    positionMs = durationMs.coerceAtLeast(positionMs),
-                    durationMs = durationMs,
-                )
-            } else {
-                playbackStore.capturePosition(
-                    mediaKey = mediaKey,
-                    positionMs = positionMs,
-                    durationMs = durationMs,
-                )
-            }
-
-        enqueueMobilePlayerPersistence(
-            block = {
-                playbackStore.persistSnapshot(playbackSnapshot)
-                libraryStore.recordPlayback(
-                    media = media,
-                    videoId = videoId,
-                    episodeTitle = episode?.title,
-                    season = episode?.season,
-                    episode = episode?.episode,
-                    positionMs = positionMs,
-                    durationMs = durationMs,
-                    lastWatchedEpochMs = playbackSnapshot.updatedAtEpochMs,
-                )
-            },
+        enqueueMobilePlaybackProgress(
+            playbackStore = playbackStore,
+            libraryStore = libraryStore,
+            mediaKey = mediaKey,
+            media = media,
+            videoId = videoId,
+            episode = episode,
+            positionMs = positionMs,
+            durationMs = durationMs,
+            clearPlaybackPosition = clearPlaybackPosition,
             afterPersist = if (notifyLibrary) {
                 {
                     episodeHistoryRevision += 1
@@ -3166,15 +3121,7 @@ internal fun PlayerScreen(
         episodeHistoryRevision,
     ) {
         savedWatchedEpisodes = withContext(Dispatchers.IO) { libraryStore.watchedEpisodeKeys() }
-        episodeHistory = withContext(Dispatchers.IO) {
-            mobilePlayerPersistenceMutex.withLock {
-                libraryStore.history()
-                    .filter { entry ->
-                        entry.media.type == media.type &&
-                            entry.media.id == media.id
-                    }
-            }
-        }
+        episodeHistory = loadMobilePlayerEpisodeHistory(libraryStore, media)
     }
     val progressByEpisodeId = episodes.associate { candidate ->
             val stored = episodeHistory.firstOrNull { entry ->
