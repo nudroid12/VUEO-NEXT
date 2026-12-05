@@ -6,6 +6,7 @@ import android.os.SystemClock
 import android.util.Log
 import com.vueo.shared.core.extensions.AddonInstallationIdentity
 import com.vueo.shared.core.extensions.CatalogDiscoveryCache
+import com.vueo.shared.core.extensions.AddonConfigurationReloader
 import com.vueo.shared.core.extensions.ExtensionInstaller
 import com.vueo.shared.core.extensions.StremioAddonExtension
 import com.vueo.shared.core.extensions.UnifiedMediaEngine
@@ -35,7 +36,6 @@ import com.vueo.shared.core.storage.PlaybackStore
 import com.vueo.shared.core.storage.ProfileStore
 import com.vueo.shared.core.storage.SettingsStore
 import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -379,7 +379,7 @@ class TvRuntime(context: Context) {
                     .filter { it.descriptor.baseUrl.trim() !in configured }
                     .forEach { engine.uninstall(it.descriptor.installationId) }
             }
-            val summary = installConfiguredAddons()
+            val summary = installConfiguredAddons(forceRefresh = true, pruneRemoved = pruneRemoved)
             CatalogDiscoveryCache.clearAll(appContext)
             return summary
         } finally {
@@ -389,30 +389,18 @@ class TvRuntime(context: Context) {
         }
     }
 
-    private suspend fun installConfiguredAddons(): TvAddonRefreshSummary =
-        coroutineScope {
-            val results = content.manifestUrls().map { manifestUrl ->
-                async {
-                    val result = runCatching {
-                        ExtensionInstaller.installStremioAddon(manifestUrl)
-                    }
-                    result.onSuccess { extension ->
-                        if (manifestUrl.trim() in content.manifestUrls().map(String::trim)) {
-                            content.migrateAddonCatalogIdentity(extension.descriptor)
-                            engine.install(extension) { content.isAddonEnabled(manifestUrl) }
-                        }
-                        traceHome("manifest_ready")
-                        signalAddonChange()
-                    }
-                    result.exceptionOrNull()?.let { if (it is kotlinx.coroutines.CancellationException) throw it }
-                    result
-                }
-            }.awaitAll()
-            TvAddonRefreshSummary(
-                refreshed = results.count { it.isSuccess },
-                failed = results.count { it.isFailure },
-            )
+    private val addonReloader by lazy { AddonConfigurationReloader(engine, content, platform = "TV") }
+
+    private suspend fun installConfiguredAddons(
+        forceRefresh: Boolean = false,
+        pruneRemoved: Boolean = false,
+    ): TvAddonRefreshSummary {
+        val summary = addonReloader.reload(forceRefresh, pruneRemoved) {
+            traceHome("manifest_ready")
+            signalAddonChange()
         }
+        return TvAddonRefreshSummary(refreshed = summary.loaded, failed = summary.failed)
+    }
 
     suspend fun reloadPersistentConfiguration() {
         content.seedDevelopmentDefaultsIfNeeded()

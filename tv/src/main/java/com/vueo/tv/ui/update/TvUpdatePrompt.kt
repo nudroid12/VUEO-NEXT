@@ -79,7 +79,7 @@ private fun visibleUpdateNotes(changelog: List<String>): List<String> {
 
 @Composable
 fun TvUpdatePrompt(
-    release: TvUpdateRelease,
+    release: UpdateRelease,
     onLater: () -> Unit,
 ) {
     val context = LocalContext.current

@@ -403,7 +403,7 @@ fun VueoApp(
         AddonStore(context.applicationContext)
     }
     val addonConfigurationReloader = remember(engine, store) {
-        com.vueo.mobile.core.extensions.MobileAddonConfigurationReloader(engine, store)
+        com.vueo.shared.core.extensions.AddonConfigurationReloader(engine, store, platform = "Mobile")
     }
     var addonListRevision by remember { mutableIntStateOf(0) }
     suspend fun reloadConfiguredAddons() {

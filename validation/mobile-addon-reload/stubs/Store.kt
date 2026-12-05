@@ -1,8 +1,10 @@
-package com.vueo.mobile.core.storage
+package com.vueo.shared.core.storage
+import com.vueo.shared.core.extensions.Descriptor
 import java.util.concurrent.ConcurrentHashMap
-class AddonStore {
+class ContentManagerStore {
     val urls = ConcurrentHashMap.newKeySet<String>()
     val disabled = ConcurrentHashMap.newKeySet<String>()
+    fun migrateAddonCatalogIdentity(descriptor: Descriptor) = Unit
     fun manifestUrls() = urls.toList().sorted()
     fun isAddonEnabled(url: String) = url !in disabled
 }

@@ -94,7 +94,6 @@ import com.vueo.shared.core.storage.SubtitleSize
 import com.vueo.shared.core.storage.SubtitleVisibility
 import com.vueo.shared.core.storage.VueoBackupManager
 import com.vueo.mobile.core.update.VueoUpdateManager
-import com.vueo.mobile.core.update.VueoUpdateStore
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -571,13 +570,13 @@ internal fun AboutVueoSettingsScreen(
     }
 
     val scope = rememberCoroutineScope()
-    val updateStore = remember(context) { VueoUpdateStore(context.applicationContext) }
+    val updateStore = remember(context) { VueoUpdateManager.store(context.applicationContext) }
     var release by remember { mutableStateOf(updateStore.latestRelease()) }
     var checking by remember { mutableStateOf(false) }
     var downloading by remember { mutableStateOf(false) }
     var downloadProgress by remember { mutableStateOf(0) }
     var updateMessage by remember { mutableStateOf<String?>(updateStore.lastError()) }
-    val availableRelease = release?.takeIf { it.isNewerThanCurrent() }
+    val availableRelease = release?.takeIf { it.isNewerThan(com.vueo.mobile.BuildConfig.VERSION_CODE) }
 
     val updateAction: () -> Unit = updateAction@{
         if (checking || downloading) return@updateAction
@@ -616,7 +615,7 @@ internal fun AboutVueoSettingsScreen(
             checking = false
             updateMessage = when {
                 result.error != null -> result.error
-                result.release?.isNewerThanCurrent() == true ->
+                result.release?.isNewerThan(com.vueo.mobile.BuildConfig.VERSION_CODE) == true ->
                     "VUEO ${result.release.versionName} is ready to install."
                 else -> "You're up to date."
             }

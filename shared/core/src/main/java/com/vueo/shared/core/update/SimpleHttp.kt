@@ -1,4 +1,4 @@
-package com.vueo.mobile.core.stremio
+package com.vueo.shared.core.update
 
 import com.vueo.shared.core.plugin.PluginHttp
 import kotlinx.coroutines.Dispatchers
@@ -6,15 +6,8 @@ import kotlinx.coroutines.withContext
 import okhttp3.Request
 import java.net.URI
 
-/**
- * Shared pooled HTTP transport for Stremio addons and resilient public
- * repository downloads.
- *
- * VUEO reuses the same OkHttp connection pool and resilient DNS layer used by
- * the plugin runtime instead of creating a new HttpURLConnection for every
- * catalog, metadata, stream, or subtitle request.
- */
-object SimpleHttp {
+/** Pooled HTTP transport for release manifests. */
+internal object SimpleHttp {
     private const val MAX_DECLARED_BODY_BYTES =
         8L * 1024L * 1024L
 

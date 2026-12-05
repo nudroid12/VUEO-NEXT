@@ -101,7 +101,6 @@ import com.vueo.shared.core.storage.SubtitleSize
 import com.vueo.shared.core.storage.SubtitleVisibility
 import com.vueo.shared.core.storage.VueoBackupManager
 import com.vueo.mobile.core.update.VueoUpdateManager
-import com.vueo.mobile.core.update.VueoUpdateStore
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date

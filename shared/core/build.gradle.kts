@@ -17,6 +17,7 @@ android {
 }
 
 dependencies {
+    implementation("androidx.core:core-ktx:1.18.0")
     implementation("androidx.webkit:webkit:1.14.0")
     implementation("androidx.media3:media3-common:1.11.0")
     implementation("androidx.media3:media3-datasource:1.11.0")

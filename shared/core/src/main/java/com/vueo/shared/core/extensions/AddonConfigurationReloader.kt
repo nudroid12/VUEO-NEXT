@@ -1,10 +1,7 @@
-package com.vueo.mobile.core.extensions
+package com.vueo.shared.core.extensions
 
-import com.vueo.shared.core.extensions.ExtensionInstaller
-import com.vueo.shared.core.extensions.MediaExtension
-import com.vueo.shared.core.extensions.UnifiedMediaEngine
 
-import com.vueo.shared.core.storage.ContentManagerStore as AddonStore
+import com.vueo.shared.core.storage.ContentManagerStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -19,9 +16,10 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 
 /** One coordinator for startup, imported preferences and account configuration. */
-internal class MobileAddonConfigurationReloader(
+class AddonConfigurationReloader(
     private val engine: UnifiedMediaEngine,
-    private val store: AddonStore,
+    private val store: ContentManagerStore,
+    private val platform: String,
     private val loadManifest: suspend (String) -> MediaExtension = ExtensionInstaller::installStremioAddon,
 ) {
     data class Summary(
@@ -38,6 +36,7 @@ internal class MobileAddonConfigurationReloader(
 
     suspend fun reload(
         forceRefresh: Boolean = false,
+        pruneRemoved: Boolean = true,
         onInstalled: suspend () -> Unit = {},
     ): Summary = withContext(Dispatchers.IO) {
         reloadLock.withLock {
@@ -65,7 +64,7 @@ internal class MobileAddonConfigurationReloader(
                                 .digest(url.toByteArray(Charsets.UTF_8)).take(8)
                                 .joinToString("") { "%02x".format(it.toInt() and 0xff) }
                             com.vueo.shared.core.diagnostics.PerformanceDiagnostics.captureRuntimeEvent(
-                                "ADDON_MANIFEST platform=Mobile id=$manifestId elapsedMs=$elapsed outcome=${if (result.isSuccess) "ok" else "failed"}",
+                                "ADDON_MANIFEST platform=$platform id=$manifestId elapsedMs=$elapsed outcome=${if (result.isSuccess) "ok" else "failed"}",
                             )
                             val extension = result.getOrNull()
                             if (extension != null) {
@@ -88,7 +87,11 @@ internal class MobileAddonConfigurationReloader(
             // Preferences can change while network work is in flight. Do not
             // resurrect an addon removed during the fetch; use current toggles.
             val configured = configuredUrls().toSet()
-            val removed = engine.stremioAddons().filter { it.descriptor.baseUrl.trim() !in configured }
+            val removed = if (pruneRemoved) {
+                engine.stremioAddons().filter { it.descriptor.baseUrl.trim() !in configured }
+            } else {
+                emptyList()
+            }
             removed.forEach { engine.uninstall(it.descriptor.installationId) }
             var loaded = 0
             var failed = 0

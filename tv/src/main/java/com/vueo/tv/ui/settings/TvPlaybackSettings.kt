@@ -56,7 +56,7 @@ import com.vueo.tv.ui.TvDesign
 import com.vueo.tv.ui.TvSidebarPreferences
 import com.vueo.tv.ui.TvSidebarStyle
 import com.vueo.tv.update.TvUpdateManager
-import com.vueo.tv.update.TvUpdateRelease
+import com.vueo.shared.core.update.UpdateRelease
 import kotlinx.coroutines.launch
 import java.net.URI
 import java.text.SimpleDateFormat

@@ -45,7 +45,7 @@ import com.vueo.tv.ui.TvDesign
 import com.vueo.tv.ui.TvSidebarPreferences
 import com.vueo.tv.ui.TvSidebarStyle
 import com.vueo.tv.update.TvUpdateManager
-import com.vueo.tv.update.TvUpdateRelease
+import com.vueo.shared.core.update.UpdateRelease
 import kotlinx.coroutines.launch
 import java.net.URI
 import java.text.SimpleDateFormat
@@ -271,9 +271,9 @@ internal fun TvAboutSettings(
     var checking by remember { mutableStateOf(false) }
     var downloading by remember { mutableStateOf(false) }
     var progress by remember { mutableIntStateOf(0) }
-    var release by remember { mutableStateOf<TvUpdateRelease?>(null) }
+    var release by remember { mutableStateOf<UpdateRelease?>(null) }
     var status by remember { mutableStateOf<String?>(null) }
-    val available = release?.takeIf { it.isNewerThanCurrent() }
+    val available = release?.takeIf { it.isNewerThan(com.vueo.tv.BuildConfig.VERSION_CODE) }
 
     fun updateAction() {
         if (checking || downloading) return
@@ -302,7 +302,7 @@ internal fun TvAboutSettings(
             checking = false
             status = when {
                 result.error != null -> result.error
-                result.release?.isNewerThanCurrent() == true -> "VUEO ${result.release.versionName} is ready to install."
+                result.release?.isNewerThan(com.vueo.tv.BuildConfig.VERSION_CODE) == true -> "VUEO ${result.release.versionName} is ready to install."
                 else -> "You're up to date."
             }
         }

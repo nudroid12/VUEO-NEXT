@@ -86,7 +86,7 @@ import com.vueo.tv.ui.motion.tvScreenFadeThrough
 import com.vueo.tv.ui.motion.tvTabCrossTransition
 import com.vueo.tv.update.TvUpdateManager
 import com.vueo.tv.update.TvUpdatePrompt
-import com.vueo.tv.update.TvUpdateRelease
+import com.vueo.shared.core.update.UpdateRelease
 import com.vueo.tv.watchnext.TvWatchNextPublisher
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -173,7 +173,7 @@ fun VueoTvApp(
     var initialPositionMs by remember { mutableLongStateOf(0L) }
     var playerSessionId by remember { mutableIntStateOf(0) }
     var manualSourceSessionId by remember { mutableIntStateOf(-1) }
-    var updatePromptRelease by remember { mutableStateOf<TvUpdateRelease?>(null) }
+    var updatePromptRelease by remember { mutableStateOf<UpdateRelease?>(null) }
     var detailBackStack by remember { mutableStateOf<List<MediaItem>>(emptyList()) }
     var entityReturnDetailState by remember { mutableStateOf<TvEntityReturnDetailState?>(null) }
 
@@ -287,7 +287,7 @@ fun VueoTvApp(
             launch {
                 val result = TvUpdateManager.check(context.applicationContext, force = true)
                 updatePromptRelease = result.release?.takeIf {
-                    result.error == null && it.isNewerThanCurrent()
+                    result.error == null && it.isNewerThan(com.vueo.tv.BuildConfig.VERSION_CODE)
                 }
             }
         }

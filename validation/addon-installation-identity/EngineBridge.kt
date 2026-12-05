@@ -1,6 +1,5 @@
-package com.vueo.mobile.core.extensions
+package com.vueo.shared.core.extensions
 
-typealias MediaExtension = com.vueo.shared.core.extensions.MediaExtension
 class UnifiedMediaEngine {
     private val registry = com.vueo.shared.core.extensions.InstalledExtensionRegistry()
     fun stremioAddons() = registry.installed()
