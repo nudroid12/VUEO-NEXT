@@ -12,6 +12,7 @@ import com.vueo.shared.core.media.MediaItem
 import com.vueo.shared.core.media.StreamSource
 import com.vueo.shared.core.player.PlayerSourcePolicy
 import com.vueo.tv.core.TvRuntime
+import com.vueo.shared.core.source.SourceDiscoveryBundle
 import com.vueo.shared.core.source.SourceDiscoverySnapshot
 import java.net.URI
 
