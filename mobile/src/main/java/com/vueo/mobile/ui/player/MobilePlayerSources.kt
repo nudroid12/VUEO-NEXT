@@ -52,8 +52,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
-import com.vueo.mobile.core.model.StreamSource
-import com.vueo.mobile.core.player.PlayerSourcePolicy
+import com.vueo.shared.core.media.StreamSource
+import com.vueo.shared.core.player.PlayerSourcePolicy
 import com.vueo.shared.core.player.PlayerSourceDisplay
 
 private val SourceAccent get() = VueoPalette.Accent

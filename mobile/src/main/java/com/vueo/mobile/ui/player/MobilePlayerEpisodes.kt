@@ -55,7 +55,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
-import com.vueo.mobile.core.model.EpisodeItem
+import com.vueo.shared.core.media.EpisodeItem
 import com.vueo.mobile.ui.components.NetworkImage
 
 internal data class PlayerEpisodeProgress(

@@ -1,6 +1,6 @@
 package com.vueo.mobile.core.stremio
 
-import com.vueo.mobile.core.plugin.PluginHttp
+import com.vueo.shared.core.plugin.PluginHttp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.Request

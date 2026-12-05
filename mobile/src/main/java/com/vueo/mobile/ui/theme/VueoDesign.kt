@@ -22,8 +22,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.vueo.mobile.R
-import com.vueo.mobile.core.storage.AppAccent
-import com.vueo.mobile.core.storage.AppTheme
+import com.vueo.shared.core.storage.AppAccent
+import com.vueo.shared.core.storage.AppTheme
 
 internal object VueoPalette {
     val Theme get() = AppAppearance.theme

@@ -9,7 +9,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.runtime.mutableStateOf
 import com.vueo.shared.core.diagnostics.RuntimeDiagnostics
 import com.vueo.mobile.core.extensions.normalizeStremioAddonManifestUrl
-import com.vueo.mobile.core.storage.SettingsStore
+import com.vueo.shared.core.storage.SettingsStore
 import com.vueo.mobile.ui.VueoApp
 import com.vueo.mobile.ui.VueoPalette
 import com.vueo.mobile.ui.theme.VueoTheme

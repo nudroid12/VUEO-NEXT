@@ -6,6 +6,7 @@ import android.os.SystemClock
 import android.util.Log
 import com.vueo.shared.core.extensions.AddonInstallationIdentity
 import com.vueo.shared.core.extensions.CatalogDiscoveryCache
+import com.vueo.shared.core.extensions.ExtensionInstaller
 import com.vueo.shared.core.extensions.StremioAddonExtension
 import com.vueo.shared.core.extensions.UnifiedMediaEngine
 import com.vueo.shared.core.home.HomeCatalogPolicy
@@ -393,7 +394,7 @@ class TvRuntime(context: Context) {
             val results = content.manifestUrls().map { manifestUrl ->
                 async {
                     val result = runCatching {
-                        StremioAddonExtension.fromManifestUrlWithRetry(manifestUrl)
+                        ExtensionInstaller.installStremioAddon(manifestUrl)
                     }
                     result.onSuccess { extension ->
                         if (manifestUrl.trim() in content.manifestUrls().map(String::trim)) {
@@ -432,7 +433,7 @@ class TvRuntime(context: Context) {
     }
 
     suspend fun refreshAddon(manifestUrl: String) {
-        val extension = StremioAddonExtension.fromManifestUrlWithRetry(manifestUrl)
+        val extension = ExtensionInstaller.installStremioAddon(manifestUrl)
         if (manifestUrl.trim() !in content.manifestUrls()) return
         content.migrateAddonCatalogIdentity(extension.descriptor)
         engine.install(extension) { content.isAddonEnabled(manifestUrl) }

@@ -1,6 +1,10 @@
 package com.vueo.mobile.core.extensions
 
-import com.vueo.mobile.core.storage.AddonStore
+import com.vueo.shared.core.extensions.ExtensionInstaller
+import com.vueo.shared.core.extensions.MediaExtension
+import com.vueo.shared.core.extensions.UnifiedMediaEngine
+
+import com.vueo.shared.core.storage.ContentManagerStore as AddonStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async

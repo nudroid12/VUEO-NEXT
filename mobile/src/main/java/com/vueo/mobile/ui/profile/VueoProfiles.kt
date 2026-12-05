@@ -79,8 +79,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.vueo.shared.core.profile.ProfileAvatarCatalog
-import com.vueo.mobile.core.storage.ProfileStore
-import com.vueo.mobile.core.storage.VueoProfile
+import com.vueo.shared.core.storage.ProfileStore
+import com.vueo.shared.core.storage.VueoProfile
 import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers

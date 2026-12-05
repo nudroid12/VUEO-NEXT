@@ -42,12 +42,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.vueo.mobile.core.dna.UserDnaAffinity
-import com.vueo.mobile.core.dna.UserDnaEngine
-import com.vueo.mobile.core.dna.UserDnaReadiness
-import com.vueo.mobile.core.dna.UserDnaSnapshot
-import com.vueo.mobile.core.storage.LibraryStore
-import com.vueo.mobile.core.storage.VueoProfile
+import com.vueo.shared.core.dna.UserDnaAffinity
+import com.vueo.shared.core.dna.UserDnaEngine
+import com.vueo.shared.core.dna.UserDnaReadiness
+import com.vueo.shared.core.dna.UserDnaSnapshot
+import com.vueo.shared.core.storage.LibraryStore
+import com.vueo.shared.core.storage.VueoProfile
 
 /**
  * Local-first User DNA experience.

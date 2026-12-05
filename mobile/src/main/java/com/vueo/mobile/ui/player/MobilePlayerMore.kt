@@ -38,7 +38,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogWindowProvider
-import com.vueo.mobile.core.storage.PlayerVideoFit
+import com.vueo.shared.core.storage.PlayerVideoFit
 
 private val MoreAccent get() = VueoPalette.Accent
 private val MoreCard get() = VueoPalette.SurfaceElevated.copy(alpha = 0.949f)
