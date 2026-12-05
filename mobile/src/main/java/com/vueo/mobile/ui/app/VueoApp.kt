@@ -1,5 +1,7 @@
 package com.vueo.mobile.ui
 
+import com.vueo.mobile.core.MobileRuntime
+
 import com.vueo.shared.core.diagnostics.AppCrashReport
 import com.vueo.shared.core.diagnostics.CrashReportStore
 import com.vueo.shared.core.diagnostics.RuntimeDiagnostics
@@ -160,7 +162,6 @@ import com.vueo.shared.core.extensions.AddonCategory
 import com.vueo.shared.core.extensions.primaryAddonCategory
 import com.vueo.shared.core.extensions.ExtensionKind
 import com.vueo.shared.core.extensions.MediaExtension
-import com.vueo.shared.core.extensions.UnifiedMediaEngine
 import com.vueo.shared.core.extensions.SourceRanker
 import com.vueo.shared.core.enrichment.MdblistClient
 import com.vueo.shared.core.enrichment.MediaRating
@@ -186,14 +187,11 @@ import com.vueo.shared.core.media.CatalogRow
 import com.vueo.mobile.BuildConfig
 import com.vueo.mobile.R
 import com.vueo.shared.core.storage.PlaybackStore
-import com.vueo.shared.core.storage.LibraryStore
-import com.vueo.shared.core.storage.ProfileStore
 import com.vueo.shared.core.storage.VueoProfile
 import com.vueo.shared.core.storage.LibraryPlaybackEntry
 import com.vueo.shared.core.storage.PreferredQuality
 import com.vueo.shared.core.storage.PlayerOrientation
 import com.vueo.shared.core.storage.PlayerVideoFit
-import com.vueo.shared.core.storage.SettingsStore
 import com.vueo.shared.core.player.PlayerSkipKind
 import com.vueo.shared.core.player.PlayerSkipRepository
 import com.vueo.shared.core.player.PlayerSkipSegment
@@ -207,8 +205,6 @@ import com.vueo.shared.core.player.PLAYER_REBUFFER_TIMEOUT_MS
 import com.vueo.shared.core.player.PLAYER_RECOVERY_SOURCE_TIMEOUT_MS
 import com.vueo.shared.core.player.PLAYER_STARTUP_TIMEOUT_MS
 import com.vueo.shared.core.media.SubtitleTrack
-import com.vueo.shared.core.plugin.PluginStore
-import com.vueo.shared.core.plugin.ProviderCodeSyncManager
 import com.vueo.shared.core.plugin.ProviderCodeStore
 import com.vueo.shared.core.plugin.ProviderHealthStatus
 import com.vueo.shared.core.plugin.ProviderHealthRecord
@@ -222,7 +218,6 @@ import com.vueo.shared.core.media.MediaItem
 import com.vueo.shared.core.media.MediaTypePolicy
 import com.vueo.shared.core.media.MediaPerson
 import com.vueo.shared.core.media.StreamSource
-import com.vueo.shared.core.storage.ContentManagerStore as AddonStore
 import com.vueo.mobile.ui.components.NetworkImage
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -295,15 +290,11 @@ fun VueoApp(
         }
     }
 
-    val engine = remember { UnifiedMediaEngine { ProfileStore(context.applicationContext).kidsAgeLimit() } }
-    val settingsRetainedState =
-        rememberMobileSettingsRetainedState()
-    val store = remember {
-        AddonStore(context.applicationContext)
-    }
-    val addonConfigurationReloader = remember(engine, store) {
-        com.vueo.shared.core.extensions.AddonConfigurationReloader(engine, store, platform = "Mobile")
-    }
+    val runtime = remember { MobileRuntime(context.applicationContext) }
+    val engine = runtime.engine
+    val settingsRetainedState = rememberMobileSettingsRetainedState()
+    val store = runtime.addonStore
+    val addonConfigurationReloader = runtime.addonConfigurationReloader
     var addonListRevision by remember { mutableIntStateOf(0) }
     suspend fun reloadConfiguredAddons() {
         val summary = addonConfigurationReloader.reload(onInstalled = {
@@ -317,24 +308,10 @@ fun VueoApp(
         )
     }
 
-    val pluginStore = remember {
-        PluginStore(context.applicationContext)
-    }
-    val libraryStore = remember {
-        LibraryStore(
-            context.applicationContext
-        )
-    }
-    val profileStore = remember {
-        ProfileStore(
-            context.applicationContext
-        )
-    }
-    val settingsStore = remember {
-        SettingsStore(
-            context.applicationContext
-        )
-    }
+    val pluginStore = runtime.pluginStore
+    val libraryStore = runtime.libraryStore
+    val profileStore = runtime.profileStore
+    val settingsStore = runtime.settingsStore
 
     LaunchedEffect(settingsStore) {
         VueoPalette.applyTheme(
@@ -344,11 +321,7 @@ fun VueoApp(
             settingsStore.appAccent()
         )
     }
-    val providerCodeSync = remember {
-        ProviderCodeSyncManager(
-            context.applicationContext
-        )
-    }
+    val providerCodeSync = runtime.providerCodeSync
 
     var profileVersion by remember {
         mutableIntStateOf(0)
