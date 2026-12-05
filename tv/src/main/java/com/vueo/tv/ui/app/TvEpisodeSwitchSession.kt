@@ -7,6 +7,9 @@ import androidx.compose.runtime.setValue
 import com.vueo.shared.core.diagnostics.RuntimeDiagnostics
 import com.vueo.shared.core.media.EpisodeItem
 import com.vueo.shared.core.media.StreamSource
+import com.vueo.shared.core.media.SubtitleTrack
+import com.vueo.shared.core.player.NextEpisodePrefetchValidator
+import com.vueo.shared.core.player.PrefetchedSourceValidation
 import com.vueo.shared.core.source.SourceDiscoveryBundle
 import com.vueo.shared.core.source.SourceDiscoveryControl
 import com.vueo.shared.core.source.SourceDiscoverySnapshot
@@ -14,6 +17,7 @@ import com.vueo.tv.core.TvRuntime
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 
 /** Coordinates TV episode changes using the active source scan and navigation state. */
 internal class TvEpisodeSwitchSession(
@@ -23,8 +27,8 @@ internal class TvEpisodeSwitchSession(
     private val sourceDiscovery: TvSourceDiscoverySession,
     playerSessionIdState: MutableIntState,
 ) {
-    var episodePrefetch by mutableStateOf<TvEpisodePrefetch?>(null)
-    var playingEpisodePrefetch by mutableStateOf<TvEpisodePrefetch?>(null)
+    private var episodePrefetch by mutableStateOf<TvEpisodePrefetch?>(null)
+    private var playingEpisodePrefetch by mutableStateOf<TvEpisodePrefetch?>(null)
 
     var switchingEpisode by mutableStateOf<EpisodeItem?>(null)
         private set
@@ -51,6 +55,162 @@ internal class TvEpisodeSwitchSession(
     private var sourceDiscoveryGeneration by sourceDiscovery.sourceDiscoveryGenerationState
     private var sourceDiscoveryControl by sourceDiscovery.sourceDiscoveryControlState
     private var failedSourceKeys by sourceDiscovery.failedSourceKeysState
+
+    fun startEpisodePrefetch(
+        target: EpisodeItem,
+        current: StreamSource,
+        seedSubtitles: List<SubtitleTrack> = emptyList(),
+    ) {
+        val media = selectedMedia ?: return
+        if (route != TvRoute.PLAYER || switchingEpisode != null) return
+        if (episodePrefetch?.originSession == playerSessionId) return
+        if (episodePrefetch?.claimed == true) {
+            // A short episode can reach its prefetch window while its own
+            // subtitle retries are still finishing. Keep those retries alive.
+            playingEpisodePrefetch?.cancel()
+            playingEpisodePrefetch = episodePrefetch
+            episodePrefetch = null
+        } else {
+            episodePrefetch?.cancel()
+        }
+        val pending = TvEpisodePrefetch(
+            mediaKey = "${media.type}:${media.id}",
+            originSession = playerSessionId,
+            target = target,
+            preferredSource = current,
+            seedSubtitles = seedSubtitles,
+        )
+        episodePrefetch = pending
+        RuntimeDiagnostics.recordPlayerEvent("TV", "NEXT_PREFETCH_START",
+            "episode=S${target.season}E${target.episode} provider=${current.providerName}")
+        pending.job = sourceDiscoveryScope.launch {
+            try {
+                runtime.discover(
+                    item = media, episode = target, forceRefresh = true,
+                    sourceProviderName = current.providerName,
+                    discoverSubtitles = seedSubtitles.isEmpty(),
+                    discoveryControl = pending.control,
+                    onUpdate = { snapshot ->
+                        if (episodePrefetch === pending || playingEpisodePrefetch === pending) {
+                            pending.subtitlesResolved = snapshot.subtitlesResolved
+                            val previous = pending.bundle
+                            pending.bundle = snapshot.bundle.copy(subtitles =
+                                (pending.seedSubtitles + previous?.subtitles.orEmpty() + snapshot.bundle.subtitles)
+                                    .distinctBy { it.url })
+                            if (pending.matchedSource == null) {
+                                pending.matchedSource = com.vueo.shared.core.player.NextEpisodeSourcePolicy.matchingServer(
+                                    snapshot.bundle.sources, current,
+                                    runtime.settingsStore.preferredQuality().rankKey, media.originalLanguage,
+                                )
+                                if (pending.matchedSource != null) {
+                                    pending.matchedAtMs = android.os.SystemClock.elapsedRealtime()
+                                    pending.control.stopSources()
+                                    pending.sourcesReady.complete(Unit)
+                                    RuntimeDiagnostics.recordPlayerEvent("TV", "NEXT_PREFETCH_READY",
+                                        "episode=S${target.season}E${target.episode} server=${com.vueo.shared.core.player.PlayerSourceDisplay.title(requireNotNull(pending.matchedSource))}")
+                                }
+                            }
+                            // Standby retains only the exact server; other returned servers
+                            // do not become background fallback candidates.
+                            pending.bundle = pending.bundle?.copy(sources = listOfNotNull(pending.matchedSource))
+                            if (!snapshot.searching) pending.sourcesReady.complete(Unit)
+                            pending.onSubtitles?.invoke()
+                        }
+                    },
+                )
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Throwable) {
+                pending.failed = true
+            } finally {
+                pending.sourcesReady.complete(Unit)
+            }
+        }
+    }
+
+    suspend fun validateEpisodePrefetch(
+        target: EpisodeItem,
+        current: StreamSource,
+        checkpointSeconds: Int,
+    ) {
+        repeat(2) {
+            val pending = episodePrefetch
+            if (pending == null) {
+                startEpisodePrefetch(target, current)
+                return
+            }
+
+            var restart = false
+            var restartSubtitles = emptyList<SubtitleTrack>()
+            var handled = false
+
+            pending.validationMutex.withLock {
+                if (episodePrefetch !== pending || pending.claimed) {
+                    return@withLock
+                }
+                if (
+                    pending.target.id != target.id ||
+                    !com.vueo.shared.core.player.NextEpisodeSourcePolicy.sameServer(
+                        pending.preferredSource,
+                        current,
+                    )
+                ) {
+                    return@withLock
+                }
+
+                handled = true
+                val matched = pending.matchedSource
+                if (matched == null) {
+                    if (pending.job?.isActive != true) {
+                        restart = true
+                        restartSubtitles = pending.bundle?.subtitles.orEmpty()
+                    }
+                    RuntimeDiagnostics.recordPlayerEvent(
+                        "TV",
+                        "NEXT_PREFETCH_VALIDATE",
+                        "checkpoint=${checkpointSeconds}s state=${if (restart) "missing" else "pending"}",
+                    )
+                    return@withLock
+                }
+
+                val result = NextEpisodePrefetchValidator.validate(matched)
+                RuntimeDiagnostics.recordPlayerEvent(
+                    "TV",
+                    "NEXT_PREFETCH_VALIDATE",
+                    "checkpoint=${checkpointSeconds}s result=${result.name.lowercase()} " +
+                        "server=${com.vueo.shared.core.player.PlayerSourceDisplay.title(matched)}",
+                )
+                if (result != PrefetchedSourceValidation.VALID) {
+                    restart = true
+                    restartSubtitles = pending.bundle?.subtitles.orEmpty()
+                }
+            }
+
+            if (!handled) return@repeat
+            if (!restart) return
+            if (episodePrefetch === pending) {
+                pending.cancel()
+                episodePrefetch = null
+                RuntimeDiagnostics.recordPlayerEvent(
+                    "TV",
+                    "NEXT_PREFETCH_REFRESH",
+                    "checkpoint=${checkpointSeconds}s provider=${current.providerName}",
+                )
+                startEpisodePrefetch(
+                    target = target,
+                    current = current,
+                    seedSubtitles = restartSubtitles,
+                )
+            }
+            return
+        }
+    }
+
+    fun onActiveSourceChanged(current: StreamSource) {
+        episodePrefetch?.takeIf {
+            !it.claimed && !com.vueo.shared.core.player.NextEpisodeSourcePolicy.sameServer(it.preferredSource, current)
+        }?.let { cancelEpisodePrefetch() }
+    }
 
     fun cancelEpisodePrefetch() {
         playingEpisodePrefetch?.cancel()
