@@ -75,11 +75,8 @@ import com.vueo.tv.ui.motion.tvPlayerFadeThrough
 import com.vueo.tv.ui.motion.tvScreenBackTransition
 import com.vueo.tv.ui.motion.tvScreenFadeThrough
 import com.vueo.tv.ui.motion.tvTabCrossTransition
-import com.vueo.tv.update.TvUpdateManager
 import com.vueo.tv.update.TvUpdatePrompt
 import com.vueo.shared.core.update.UpdateRelease
-import com.vueo.tv.watchnext.TvWatchNextPublisher
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -116,8 +113,10 @@ fun VueoTvApp(
     val navigation = remember { TvNavigation() }
     var route by navigation.routeState
     var detailMotionClosing by navigation.detailMotionClosingState
-    var refreshToken by remember { mutableIntStateOf(0) }
-    var watchNextSyncToken by remember { mutableIntStateOf(0) }
+    val refreshTokenState = remember { mutableIntStateOf(0) }
+    var refreshToken by refreshTokenState
+    val watchNextSyncTokenState = remember { mutableIntStateOf(0) }
+    var watchNextSyncToken by watchNextSyncTokenState
     var collectionId by remember { mutableStateOf<String?>(null) }
     var collectionFolderId by remember { mutableStateOf<String?>(null) }
     val collectionSaveableState = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
@@ -197,107 +196,16 @@ fun VueoTvApp(
     val detailParentRevealRoute by navigation.detailParentRevealRouteState
 
 
-    LaunchedEffect(runtime) {
-        TvDesign.applyTheme(runtime.settingsStore.appTheme())
-        TvDesign.applyAccent(runtime.settingsStore.appAccent())
-
-        // Resolve the first destination using local state only. Network addon
-        // manifests must never keep the TV app parked on its startup artwork.
-        val showProfilePicker = withContext(Dispatchers.IO) {
-            runtime.boot()
-            runtime.profileStore.shouldShowPickerOnStartup()
-        }
-        route = if (showProfilePicker) TvRoute.PROFILE else TvRoute.HOME
-        profileReturnRoute = TvRoute.HOME
-
-        if (!showProfilePicker) {
-            launch(Dispatchers.IO) {
-                TvWatchNextPublisher(context.applicationContext).sync()
-            }
-        }
-
-        // Cache first, then prepare addons. Home can render the restored rows as
-        // soon as disk IO completes, while the network refresh remains off the
-        // startup critical path.
-        launch {
-            try {
-                runtime.restoreHomeCache()
-                refreshToken++
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Throwable) {
-                // A broken cache must not block startup or addon preparation.
-            }
-
-            try {
-                runtime.prepareAddonsInBackground()
-                // Home observes installed addons progressively; keep fresh cache valid.
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Throwable) {
-                // Keep cached/local Home usable if addon preparation fails.
-            }
-        }
-
-        launch { runtime.prepareProvidersInBackground() }
-        if (runtime.settingsStore.automaticUpdateChecksEnabled()) {
-            launch {
-                val result = TvUpdateManager.check(context.applicationContext, force = true)
-                updatePromptRelease = result.release?.takeIf {
-                    result.error == null && it.isNewerThan(com.vueo.tv.BuildConfig.VERSION_CODE)
-                }
-            }
-        }
-    }
-
-    val vueoSync = remember { com.vueo.shared.core.sync.VueoSyncService.get(context) }
-    DisposableEffect(vueoSync) { vueoSync.setForeground(true); onDispose { vueoSync.setForeground(false) } }
-    LaunchedEffect(vueoSync) {
-        vueoSync.dataRevision.collect { revision ->
-            if (revision > 0) { refreshToken++; watchNextSyncToken++ }
-        }
-    }
-    LaunchedEffect(vueoSync) {
-        vueoSync.profileRevision.collect { revision -> if (revision > 0) refreshToken++ }
-    }
-    LaunchedEffect(vueoSync) {
-        vueoSync.integrationRevision.collect { revision ->
-            if (revision > 0) {
-                withContext(Dispatchers.IO) {
-                    com.vueo.shared.core.extensions.CatalogDiscoveryCache.clearAll(context.applicationContext)
-                    com.vueo.shared.core.source.SourceDiscoveryCache.clearAll()
-                }
-                refreshToken++
-            }
-        }
-    }
-    LaunchedEffect(vueoSync) {
-        vueoSync.configurationRevision.collect { revision ->
-            if (revision > 0) {
-                withContext(Dispatchers.IO) { runtime.reloadPersistentConfiguration() }
-                refreshToken++
-            }
-        }
-    }
-    LaunchedEffect(route) { vueoSync.setPlayerActive(route == TvRoute.PLAYER) }
-
-    LaunchedEffect(route) {
-        RuntimeDiagnostics.recordScreen("TV ${route.name}")
-    }
-
-    val channelProfileId = runtime.profileStore.activeProfileId()
-    LaunchedEffect(channelProfileId, refreshToken, route == TvRoute.STARTUP || route == TvRoute.PROFILE) {
-        if (route != TvRoute.STARTUP && route != TvRoute.PROFILE) {
-            com.vueo.tv.channels.TvHomeChannels.schedule(context.applicationContext)
-        }
-    }
-
-    LaunchedEffect(watchNextSyncToken) {
-        if (watchNextSyncToken <= 0) return@LaunchedEffect
-        withContext(Dispatchers.IO) {
-            TvWatchNextPublisher(context.applicationContext).sync()
-        }
-    }
+    TvStartupEffect(
+        runtime = runtime,
+        onDestinationReady = { destination ->
+            route = destination
+            profileReturnRoute = TvRoute.HOME
+        },
+        onHomeCacheRestored = { refreshToken++ },
+        onUpdateAvailable = { updatePromptRelease = it },
+    )
+    TvSyncEffects(runtime, navigation, refreshTokenState, watchNextSyncTokenState)
 
     fun notifyLibraryChanged() {
         refreshToken++
