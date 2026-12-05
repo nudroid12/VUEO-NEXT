@@ -1,5 +1,6 @@
 package com.vueo.mobile.core.storage
 
+import com.vueo.shared.core.storage.ProfileStore
 import android.content.Context
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext

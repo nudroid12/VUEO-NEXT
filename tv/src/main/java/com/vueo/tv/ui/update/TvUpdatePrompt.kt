@@ -1,5 +1,6 @@
 package com.vueo.tv.update
 
+import com.vueo.shared.core.update.UpdateRelease
 import com.vueo.tv.ui.motion.*
 import android.view.KeyEvent
 import androidx.compose.animation.core.animateFloatAsState

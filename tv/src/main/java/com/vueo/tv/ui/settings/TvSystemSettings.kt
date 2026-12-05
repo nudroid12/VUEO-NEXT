@@ -298,11 +298,12 @@ internal fun TvAboutSettings(
         status = null
         scope.launch {
             val result = TvUpdateManager.check(context.applicationContext, force = true)
-            release = result.release
+            val checkedRelease = result.release
+            release = checkedRelease
             checking = false
             status = when {
                 result.error != null -> result.error
-                result.release?.isNewerThan(com.vueo.tv.BuildConfig.VERSION_CODE) == true -> "VUEO ${result.release.versionName} is ready to install."
+                checkedRelease != null && checkedRelease.isNewerThan(com.vueo.tv.BuildConfig.VERSION_CODE) -> "VUEO ${checkedRelease.versionName} is ready to install."
                 else -> "You're up to date."
             }
         }
