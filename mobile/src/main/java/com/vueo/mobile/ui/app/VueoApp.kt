@@ -19,7 +19,6 @@ import android.widget.Toast
 import android.view.View
 import android.view.WindowInsets
 import android.view.WindowInsetsController
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
@@ -107,7 +106,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.key
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -179,7 +177,6 @@ import com.vueo.shared.core.search.SearchResultOrderPolicy
 import com.vueo.shared.core.search.SearchMediaFilter
 import com.vueo.shared.core.recommendation.RelatedContentOrchestrator
 import com.vueo.shared.core.search.SearchOrchestrator
-import com.vueo.shared.core.search.MediaEntityKind
 import com.vueo.shared.core.search.MediaEntityTarget
 import com.vueo.shared.core.source.SourceDiscoveryEngine
 import com.vueo.shared.core.source.SourceDiscoveryRequest
@@ -281,28 +278,6 @@ internal enum class SearchMode(
     TITLE("Title"),
     ACTOR("Actor"),
 }
-
-// Persist only detail identity and lightweight artwork; playback state stays transient.
-private val MobileDetailSaver = Saver<MediaItem?, ArrayList<String>>(
-    save = { ArrayList(MobileNavigationSnapshot.media(it)) },
-    restore = { MobileNavigationSnapshot.restoreMedia(it) },
-)
-private val MobileDetailStackSaver = Saver<List<MediaItem>, ArrayList<String>>(
-    save = { ArrayList(MobileNavigationSnapshot.stack(it)) },
-    restore = { MobileNavigationSnapshot.restoreStack(it) },
-)
-private val MobileEntitySaver = Saver<MediaEntityTarget?, ArrayList<String>>(
-    save = { target ->
-        arrayListOf(target?.kind?.name.orEmpty(), target?.name?.take(512).orEmpty(),
-            target?.tmdbId?.toString().orEmpty())
-    },
-    restore = { fields ->
-        if (fields.size != 3 || fields[1].isBlank() || fields[1].length > 512) null
-        else MediaEntityKind.entries.firstOrNull { it.name == fields[0] }?.let {
-            MediaEntityTarget(it, fields[1], fields[2].toLongOrNull())
-        }
-    },
-)
 
 @Composable
 fun VueoApp(
@@ -415,10 +390,10 @@ fun VueoApp(
     var startupDestinationResolved by remember {
         mutableStateOf(false)
     }
-    var selectedMedia by rememberSaveable(navigationOwner, stateSaver = MobileDetailSaver) {
+    val selectedMediaState = rememberSaveable(navigationOwner, stateSaver = MobileDetailSaver) {
         mutableStateOf<MediaItem?>(null)
     }
-    var selectedEntityTarget by rememberSaveable(navigationOwner, stateSaver = MobileEntitySaver) {
+    val selectedEntityTargetState = rememberSaveable(navigationOwner, stateSaver = MobileEntitySaver) {
         mutableStateOf<MediaEntityTarget?>(null)
     }
     var selectedCollectionId by rememberSaveable(navigationOwner) { mutableStateOf<String?>(null) }
@@ -427,7 +402,7 @@ fun VueoApp(
     var selectedCatalogRow by remember {
         mutableStateOf<CatalogRow?>(null)
     }
-    var mediaBackStack by rememberSaveable(navigationOwner, stateSaver = MobileDetailStackSaver) {
+    val mediaBackStackState = rememberSaveable(navigationOwner, stateSaver = MobileDetailStackSaver) {
         mutableStateOf<List<MediaItem>>(
             emptyList()
         )
@@ -462,11 +437,17 @@ fun VueoApp(
     var profilePickerOpenedFromApp by rememberSaveable {
         mutableStateOf(false)
     }
-    var selectedLibraryEntry by remember {
+    val selectedLibraryEntryState = remember {
         mutableStateOf<
             LibraryPlaybackEntry?
         >(null)
     }
+
+    val navigation = remember(selectedMediaState, selectedEntityTargetState, selectedLibraryEntryState, mediaBackStackState) {
+        MobileNavigation(selectedMediaState, selectedEntityTargetState, selectedLibraryEntryState, mediaBackStackState)
+    }
+    val selectedMedia by selectedMediaState
+    val selectedEntityTarget by selectedEntityTargetState
 
     // rememberSaveable inputs reset live state, but Android restoration does not validate
     // old inputs. Keep the tree hidden until the saved owner has been checked too.
@@ -480,11 +461,8 @@ fun VueoApp(
             searchGenre = null
             searchMode = SearchMode.TITLE
             searchListState.scrollToItem(0)
-            selectedMedia = null
-            selectedEntityTarget = null
+            navigation.clearDetails()
             selectedCatalogRow = null
-            selectedLibraryEntry = null
-            mediaBackStack = emptyList()
             savedNavigationOwner = navigationOwner
         }
     }
@@ -502,11 +480,8 @@ fun VueoApp(
 
     LaunchedEffect(pendingAccountReturn, booting, startupDestinationResolved, showProfilePicker) {
         if (pendingAccountReturn != null && !booting && startupDestinationResolved && !showProfilePicker) {
-            selectedMedia = null
-            selectedEntityTarget = null
+            navigation.clearDetails()
             selectedCatalogRow = null
-            selectedLibraryEntry = null
-            mediaBackStack = emptyList()
             selectedTab = AppTab.SETTINGS
             settingsPage = SettingsPage.VUEO_SYNC
             accountReturnHint = pendingAccountReturn
@@ -526,11 +501,8 @@ fun VueoApp(
             startupDestinationResolved &&
             !showProfilePicker
         ) {
-            selectedMedia = null
-            selectedEntityTarget = null
+            navigation.clearDetails()
             selectedCatalogRow = null
-            selectedLibraryEntry = null
-            mediaBackStack = emptyList()
             selectedTab = AppTab.SETTINGS
             settingsPage = SettingsPage.ADDONS
         }
@@ -561,50 +533,25 @@ fun VueoApp(
         },
     )
 
-    BackHandler(
-        enabled =
-            !booting &&
-                showProfilePicker &&
-                profilePickerOpenedFromApp,
-    ) {
-        showProfilePicker = false
-        profilePickerOpenedFromApp = false
-    }
-
-    BackHandler(
-        enabled =
-            !booting &&
-                !showProfilePicker &&
-                selectedMedia == null &&
-                selectedCatalogRow != null,
-    ) {
-        selectedCatalogRow = null
-    }
-
-    BackHandler(
-        enabled =
-            !booting &&
-                !showProfilePicker &&
-                selectedMedia == null &&
-                selectedCatalogRow == null &&
-                (
-                    selectedTab != AppTab.HOME ||
-                        settingsPage != SettingsPage.ROOT
-                ),
-    ) {
-        if (
-            selectedTab == AppTab.SETTINGS &&
-            settingsPage != SettingsPage.ROOT
-        ) {
-            settingsPage =
-                parentSettingsPage(
-                    settingsPage
-                )
-        } else {
+    MobileNavigationBackHandlers(
+        booting = booting,
+        showProfilePicker = showProfilePicker,
+        profilePickerOpenedFromApp = profilePickerOpenedFromApp,
+        hasDetails = selectedMedia != null,
+        hasCatalog = selectedCatalogRow != null,
+        selectedTab = selectedTab,
+        settingsPage = settingsPage,
+        onCloseProfilePicker = {
+            showProfilePicker = false
+            profilePickerOpenedFromApp = false
+        },
+        onCloseCatalog = { selectedCatalogRow = null },
+        onSettingsPageChanged = { settingsPage = it },
+        onReturnHome = {
             selectedTab = AppTab.HOME
             settingsPage = SettingsPage.ROOT
-        }
-    }
+        },
+    )
 
     var transitionCatalogRow by remember {
         mutableStateOf<CatalogRow?>(null)
@@ -621,7 +568,7 @@ fun VueoApp(
     }
     selectedMedia?.let { media ->
         transitionMedia = media
-        transitionLibraryEntry = selectedLibraryEntry
+        transitionLibraryEntry = navigation.selectedLibraryEntry
     }
 
     val appSurface =
@@ -685,11 +632,8 @@ fun VueoApp(
                             profilePickerOpenedFromApp,
                         )
                         if (!resumeSavedRoute) {
-                            selectedMedia = null
-                            selectedEntityTarget = null
+                            navigation.clearDetails()
                             selectedCatalogRow = null
-                            selectedLibraryEntry = null
-                            mediaBackStack = emptyList()
                             selectedTab =
                                 if (profilePickerOpenedFromApp) {
                                     AppTab.SETTINGS
@@ -721,7 +665,7 @@ fun VueoApp(
                             contentRevision = contentVersion,
                             image = { url, label, modifier -> com.vueo.mobile.ui.components.NetworkImage(url, label, modifier) },
                             onBack = { selectedCollectionId = null; selectedFolderId = null },
-                            onMedia = { item -> selectedLibraryEntry = null; mediaBackStack = emptyList(); selectedMedia = item },
+                            onMedia = navigation::openDetails,
                         )
                     }
                 }
@@ -739,11 +683,7 @@ fun VueoApp(
                         onBack = {
                             selectedCatalogRow = null
                         },
-                        onMediaClick = { item ->
-                            selectedLibraryEntry = null
-                            mediaBackStack = emptyList()
-                            selectedMedia = item
-                        },
+                        onMediaClick = navigation::openDetails,
                     )
                 }
             }
@@ -754,17 +694,8 @@ fun VueoApp(
                         engine = engine,
                         target = target,
                         tmdbApiKey = pluginStore.tmdbApiKey(),
-                        onBack = {
-                            selectedEntityTarget = null
-                        },
-                        onMediaClick = { next ->
-                            selectedMedia?.let { current ->
-                                mediaBackStack = mediaBackStack + current
-                            }
-                            selectedLibraryEntry = null
-                            selectedMedia = next
-                            selectedEntityTarget = null
-                        },
+                        onBack = navigation::closeEntityResults,
+                        onMediaClick = navigation::openEntityResult,
                     )
                 }
             }
@@ -780,31 +711,9 @@ fun VueoApp(
                         onLibraryChanged = {
                             libraryVersion++
                         },
-                        onBack = {
-                            val previous =
-                                mediaBackStack.lastOrNull()
-
-                            if (previous == null) {
-                                selectedMedia = null
-                                selectedLibraryEntry = null
-                            } else {
-                                selectedMedia = previous
-                                mediaBackStack =
-                                    mediaBackStack.dropLast(1)
-                            }
-                        },
-                        onMediaClick = { next ->
-                            selectedMedia?.let { current ->
-                                mediaBackStack =
-                                    mediaBackStack + current
-                            }
-
-                            selectedLibraryEntry = null
-                            selectedMedia = next
-                        },
-                        onEntityClick = { target ->
-                            selectedEntityTarget = target
-                        },
+                        onBack = navigation::closeDetails,
+                        onMediaClick = navigation::openRelated,
+                        onEntityClick = navigation::openEntityResults,
                     )
                 }
             }
@@ -862,22 +771,8 @@ fun VueoApp(
                                     SettingsPage
                                         .CONTENT_MANAGER
                             },
-                            onMediaClick = {
-                                mediaBackStack =
-                                    emptyList()
-                                selectedLibraryEntry =
-                                    null
-                                selectedMedia = it
-                            },
-                            onPlaybackClick = {
-                                entry ->
-                                mediaBackStack =
-                                    emptyList()
-                                selectedLibraryEntry =
-                                    entry
-                                selectedMedia =
-                                    entry.media
-                            },
+                            onMediaClick = navigation::openDetails,
+                            onPlaybackClick = navigation::openPlaybackDetails,
                             onOpenCollection = { collection, folder ->
                                 selectedCollectionId = collection; selectedFolderId = folder
                             },
@@ -918,13 +813,7 @@ fun VueoApp(
                     },
                     listState =
                         searchListState,
-                    onMediaClick = {
-                        mediaBackStack =
-                            emptyList()
-                        selectedLibraryEntry =
-                            null
-                        selectedMedia = it
-                    },
+                    onMediaClick = navigation::openDetails,
                 )
 
                 AppTab.LIBRARY -> LibraryScreen(
@@ -937,23 +826,8 @@ fun VueoApp(
                     onVersionChanged = {
                         libraryVersion++
                     },
-                    onMediaClick = {
-                        mediaBackStack =
-                            emptyList()
-                        selectedLibraryEntry =
-                            null
-                        selectedMedia = it
-                    },
-                    onPlaybackClick = {
-                        entry ->
-
-                        mediaBackStack =
-                            emptyList()
-                        selectedLibraryEntry =
-                            entry
-                        selectedMedia =
-                            entry.media
-                    },
+                    onMediaClick = navigation::openDetails,
+                    onPlaybackClick = navigation::openPlaybackDetails,
                 )
 
                 AppTab.SETTINGS -> MobileSettingsNavigation(
@@ -993,7 +867,7 @@ fun VueoApp(
                         VueoPalette.applyAccent(
                             settingsStore.appAccent()
                         )
-                        selectedLibraryEntry = null
+                        navigation.clearPlaybackEntry()
                         contentVersion++
                         libraryVersion++
                         profileVersion++

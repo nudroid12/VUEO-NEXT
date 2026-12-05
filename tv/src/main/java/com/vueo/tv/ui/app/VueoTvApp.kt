@@ -29,7 +29,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -95,38 +94,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.withLock
 
-private enum class TvRoute {
-    STARTUP,
-    HOME,
-    SEARCH,
-    LIBRARY,
-    SETTINGS,
-    DNA,
-    PROFILE,
-    DETAIL,
-    ENTITY_RESULTS,
-    COLLECTION_FOLDER,
-    SOURCE,
-    PLAYER,
-}
-
-private data class TvEntityReturnDetailState(
-    val media: MediaItem,
-    val libraryEntry: LibraryPlaybackEntry?,
-    val episode: EpisodeItem?,
-    val initialPositionMs: Long,
-    val backStack: List<MediaItem>,
-    val returnRoute: TvRoute,
-)
-
-private val retainedDetailParentRoutes = setOf(
-    TvRoute.HOME,
-    TvRoute.SEARCH,
-    TvRoute.LIBRARY,
-    TvRoute.ENTITY_RESULTS,
-    TvRoute.COLLECTION_FOLDER,
-)
-
 @Composable
 fun VueoTvApp(
     onExit: () -> Unit = {},
@@ -156,38 +123,38 @@ fun VueoTvApp(
     val homeRetainedState = rememberTvHomeRetainedState(runtime)
     val homeSaveableState = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
 
-    var route by remember { mutableStateOf(TvRoute.STARTUP) }
-    var detailMotionClosing by remember { mutableStateOf(false) }
+    val navigation = remember { TvNavigation() }
+    var route by navigation.routeState
+    var detailMotionClosing by navigation.detailMotionClosingState
     var refreshToken by remember { mutableIntStateOf(0) }
     var watchNextSyncToken by remember { mutableIntStateOf(0) }
     var collectionId by remember { mutableStateOf<String?>(null) }
     var collectionFolderId by remember { mutableStateOf<String?>(null) }
     val collectionSaveableState = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
-    var selectedMedia by remember { mutableStateOf<MediaItem?>(null) }
-    var selectedEntityTarget by remember { mutableStateOf<MediaEntityTarget?>(null) }
-    var selectedLibraryEntry by remember { mutableStateOf<LibraryPlaybackEntry?>(null) }
-    var selectedEpisode by remember { mutableStateOf<EpisodeItem?>(null) }
+    var selectedMedia by navigation.selectedMediaState
+    var selectedEntityTarget by navigation.selectedEntityTargetState
+    var selectedLibraryEntry by navigation.selectedLibraryEntryState
+    var selectedEpisode by navigation.selectedEpisodeState
     val sourceBundleState = remember { mutableStateOf<SourceDiscoveryBundle?>(null) }
     var sourceBundle by sourceBundleState
     var selectedSource by remember { mutableStateOf<StreamSource?>(null) }
-    var initialPositionMs by remember { mutableLongStateOf(0L) }
+    var initialPositionMs by navigation.initialPositionMsState
     var playerSessionId by remember { mutableIntStateOf(0) }
     var manualSourceSessionId by remember { mutableIntStateOf(-1) }
     var updatePromptRelease by remember { mutableStateOf<UpdateRelease?>(null) }
-    var detailBackStack by remember { mutableStateOf<List<MediaItem>>(emptyList()) }
-    var entityReturnDetailState by remember { mutableStateOf<TvEntityReturnDetailState?>(null) }
+    var detailBackStack by navigation.detailBackStackState
 
     var profileReturnRoute by remember { mutableStateOf(TvRoute.HOME) }
     var profilePickerOpenedFromApp by remember { mutableStateOf(false) }
     var profilePickerManageOnOpen by remember { mutableStateOf(false) }
     var dnaReturnRoute by remember { mutableStateOf(TvRoute.HOME) }
-    var detailReturnRoute by remember { mutableStateOf(TvRoute.HOME) }
-    var sourceReturnRoute by remember { mutableStateOf(TvRoute.DETAIL) }
+    var detailReturnRoute by navigation.detailReturnRouteState
+    var sourceReturnRoute by navigation.sourceReturnRouteState
     // After Sources -> Details, render Details directly instead of revealing/recreating
     // the Home parent beneath a Detail layer that initially has alpha=0.
     // Normal Home -> Details navigation keeps its retained-parent behavior.
-    var detailReturnedFromSource by remember { mutableStateOf(false) }
-    var playerReturnRoute by remember { mutableStateOf(TvRoute.SOURCE) }
+    var detailReturnedFromSource by navigation.detailReturnedFromSourceState
+    var playerReturnRoute by navigation.playerReturnRouteState
     val searchSession = remember(runtime.profileStore.activeProfileId(), runtime.profileStore.kidsAgeLimit()) { TvSearchSession() }
     val sourceDiscoveryScope = rememberCoroutineScope()
     val backgroundFocus = remember { FocusRequester() }
@@ -236,8 +203,8 @@ fun VueoTvApp(
     var switchingShowSources by remember { mutableStateOf(false) }
     var switchingCommitted by remember { mutableStateOf(false) }
     var launcherAutoPlayKey by remember { mutableStateOf<String?>(null) }
-    var detailParentRevealTraceToken by remember { mutableIntStateOf(0) }
-    var detailParentRevealRoute by remember { mutableStateOf<TvRoute?>(null) }
+    val detailParentRevealTraceToken by navigation.detailParentRevealTraceTokenState
+    val detailParentRevealRoute by navigation.detailParentRevealRouteState
 
 
     LaunchedEffect(runtime) {
@@ -370,80 +337,12 @@ fun VueoTvApp(
         route = TvRoute.PROFILE
     }
 
-    fun openDetail(media: MediaItem, from: TvRoute) {
-        detailReturnedFromSource = false
-        selectedEntityTarget = null
-        entityReturnDetailState = null
-        selectedMedia = media
-        selectedLibraryEntry = null
-        selectedEpisode = null
-        initialPositionMs = 0L
-        detailBackStack = emptyList()
-        detailReturnRoute = from
-        route = TvRoute.DETAIL
-    }
-
-    fun openPlaybackDetail(entry: LibraryPlaybackEntry, from: TvRoute) {
-        detailReturnedFromSource = false
-        selectedEntityTarget = null
-        entityReturnDetailState = null
-        selectedMedia = entry.media
-        selectedLibraryEntry = entry
-        selectedEpisode = null
-        initialPositionMs = 0L
-        detailBackStack = emptyList()
-        detailReturnRoute = from
-        route = TvRoute.DETAIL
-    }
-
-    fun openEntityResults(target: MediaEntityTarget) {
-        val media = selectedMedia ?: return
-        entityReturnDetailState = TvEntityReturnDetailState(
-            media = media,
-            libraryEntry = selectedLibraryEntry,
-            episode = selectedEpisode,
-            initialPositionMs = initialPositionMs,
-            backStack = detailBackStack,
-            returnRoute = detailReturnRoute,
-        )
-        selectedEntityTarget = target
-        route = TvRoute.ENTITY_RESULTS
-    }
-
-    fun closeEntityResults() {
-        val previous = entityReturnDetailState
-        selectedEntityTarget = null
-        entityReturnDetailState = null
-        if (previous == null) {
-            route = TvRoute.DETAIL
-            return
-        }
-        selectedMedia = previous.media
-        selectedLibraryEntry = previous.libraryEntry
-        selectedEpisode = previous.episode
-        initialPositionMs = previous.initialPositionMs
-        detailBackStack = previous.backStack
-        detailReturnRoute = previous.returnRoute
-        route = TvRoute.DETAIL
-    }
-
-    fun openDetailFromEntityResults(media: MediaItem) {
-        detailReturnedFromSource = false
-        selectedMedia = media
-        selectedLibraryEntry = null
-        selectedEpisode = null
-        initialPositionMs = 0L
-        detailBackStack = emptyList()
-        detailReturnRoute = TvRoute.ENTITY_RESULTS
-        route = TvRoute.DETAIL
-    }
-
     LaunchedEffect(channelLink, route) {
         val link = channelLink ?: return@LaunchedEffect
         if (route == TvRoute.STARTUP || route == TvRoute.PROFILE) return@LaunchedEffect
         val media = withContext(Dispatchers.IO) { com.vueo.tv.channels.TvHomeChannels.resolve(context.applicationContext, link) }
         onChannelConsumed(link)
-        if (media != null) openDetail(media, TvRoute.HOME)
+        if (media != null) navigation.openDetail(media, TvRoute.HOME)
         else {
             val uri = android.net.Uri.parse(link)
             if (uri.getQueryParameter("media") == null && com.vueo.tv.channels.TvHomeChannels.accepts(uri)) {
@@ -493,52 +392,6 @@ fun VueoTvApp(
         playerReturnRoute = TvRoute.HOME
         launcherAutoPlayKey = mediaKey
         route = TvRoute.SOURCE
-    }
-
-    fun finishCloseDetail() {
-        detailMotionClosing = false
-        val previous = detailBackStack.lastOrNull()
-        if (previous != null) {
-            PerformanceDiagnostics.captureRuntimeEvent(
-                "DETAIL_BACK_RELATED remaining=${detailBackStack.size - 1}",
-            )
-            detailBackStack = detailBackStack.dropLast(1)
-            selectedMedia = previous
-            selectedLibraryEntry = null
-            selectedEpisode = null
-            initialPositionMs = 0L
-        } else {
-            val returnRoute = detailReturnRoute
-            val retainedParent = returnRoute in retainedDetailParentRoutes && !detailReturnedFromSource
-            PerformanceDiagnostics.captureRuntimeEvent(
-                "DETAIL_BACK_REQUEST retainedParent=$retainedParent parent=${returnRoute.name}",
-            )
-            // Detach the heavy Detail payload in the same snapshot as the route
-            // change. Browsing parents stay composed underneath Details, so Back
-            // reveals the existing parent instead of rebuilding its grid/tree.
-            selectedMedia = null
-            selectedLibraryEntry = null
-            selectedEpisode = null
-            initialPositionMs = 0L
-            detailReturnedFromSource = false
-            route = returnRoute
-            PerformanceDiagnostics.captureRuntimeEvent(
-                "DETAIL_ROUTE_RETURN target=${returnRoute.name} retainedParent=$retainedParent",
-            )
-            if (retainedParent) {
-                detailParentRevealRoute = returnRoute
-                detailParentRevealTraceToken += 1
-            }
-        }
-    }
-
-    fun closeDetail() {
-        if (detailMotionClosing) return
-        val tunedRetainedBack = detailBackStack.isEmpty() &&
-            detailReturnRoute in retainedDetailParentRoutes && !detailReturnedFromSource &&
-            TvMotionTuning.active(TvMotionGroup.BACK) && !TvMotionTuning.reduceMotion &&
-            TvMotionTuning.get(TvMotionGroup.BACK).style != TvMotionStyle.NONE
-        if (tunedRetainedBack) detailMotionClosing = true else finishCloseDetail()
     }
 
     fun sourceSessionKey(media: MediaItem, episode: EpisodeItem?): String =
@@ -1285,12 +1138,12 @@ fun VueoTvApp(
                         refreshToken = refreshToken,
                         active = route == TvRoute.HOME,
                         onNavigate = ::navigate,
-                        onOpenMedia = { openDetail(it, TvRoute.HOME) },
+                        onOpenMedia = { navigation.openDetail(it, TvRoute.HOME) },
                         onOpenCollection = { collection, folder ->
                             collectionId = collection; collectionFolderId = folder
                             route = TvRoute.COLLECTION_FOLDER
                         },
-                        onResume = { openPlaybackDetail(it, TvRoute.HOME) },
+                        onResume = { navigation.openPlaybackDetail(it, TvRoute.HOME) },
                         onProfile = { openDna(TvRoute.HOME) },
                         onBack = onExit,
                     )
@@ -1311,7 +1164,7 @@ fun VueoTvApp(
                         active = route == TvRoute.SEARCH,
                         onNavigate = ::navigate,
                         onProfile = { openDna(TvRoute.SEARCH) },
-                        onOpenMedia = { openDetail(it, TvRoute.SEARCH) },
+                        onOpenMedia = { navigation.openDetail(it, TvRoute.SEARCH) },
                         onBack = { route = TvRoute.HOME },
                     )
                 }
@@ -1329,8 +1182,8 @@ fun VueoTvApp(
                         active = route == TvRoute.LIBRARY,
                         onNavigate = ::navigate,
                         onProfile = { openDna(TvRoute.LIBRARY) },
-                        onOpenMedia = { openDetail(it, TvRoute.LIBRARY) },
-                        onResume = { openPlaybackDetail(it, TvRoute.LIBRARY) },
+                        onOpenMedia = { navigation.openDetail(it, TvRoute.LIBRARY) },
+                        onResume = { navigation.openPlaybackDetail(it, TvRoute.LIBRARY) },
                         onBack = { route = TvRoute.HOME },
                     )
                 }
@@ -1395,24 +1248,10 @@ fun VueoTvApp(
                             initial = media,
                             initialLibraryEntry = selectedLibraryEntry,
                             active = route == TvRoute.DETAIL,
-                            onBack = ::closeDetail,
-                            onWatch = { enriched, episode, startPositionMs ->
-                                selectedMedia = enriched
-                                selectedEpisode = episode
-                                initialPositionMs = startPositionMs
-                                sourceReturnRoute = TvRoute.DETAIL
-                                route = TvRoute.SOURCE
-                            },
-                            onOpenRelated = { related ->
-                                selectedMedia?.let { current ->
-                                    detailBackStack = detailBackStack + current
-                                }
-                                selectedMedia = related
-                                selectedLibraryEntry = null
-                                selectedEpisode = null
-                                initialPositionMs = 0L
-                            },
-                            onOpenEntity = ::openEntityResults,
+                            onBack = navigation::closeDetail,
+                            onWatch = navigation::openSourcesFromDetails,
+                            onOpenRelated = navigation::openRelated,
+                            onOpenEntity = navigation::openEntityResults,
                             onLibraryChanged = { notifyLibraryChanged() },
                         )
                     }
@@ -1431,7 +1270,7 @@ fun VueoTvApp(
                                     fixedPosterTitleHeight = true,
                                     image = { url, label, modifier -> com.vueo.tv.ui.TvNetworkImage(url, label, modifier) },
                                     onBack = { route = TvRoute.HOME },
-                                    onMedia = { openDetail(it, TvRoute.COLLECTION_FOLDER) },
+                                    onMedia = { navigation.openDetail(it, TvRoute.COLLECTION_FOLDER) },
                                 )
                             }
                         }
@@ -1457,8 +1296,8 @@ fun VueoTvApp(
                             runtime = runtime,
                             target = target,
                             active = route == TvRoute.ENTITY_RESULTS,
-                            onBack = ::closeEntityResults,
-                            onOpenMedia = ::openDetailFromEntityResults,
+                            onBack = navigation::closeEntityResults,
+                            onOpenMedia = navigation::openDetailFromEntityResults,
                         )
                     }
                 }
@@ -1637,7 +1476,7 @@ fun VueoTvApp(
                         mediaKey = "${media.type}:${media.id}",
                         parentRoute = parent,
                         closing = detailMotionClosing,
-                        onExitFinished = ::finishCloseDetail,
+                        onExitFinished = navigation::finishCloseDetail,
                     ) {
                         DisposableEffect(media.id, media.type, media.sourceExtensionId, parent) {
                             PerformanceDiagnostics.captureRuntimeEvent(
@@ -1654,24 +1493,10 @@ fun VueoTvApp(
                             initial = media,
                             initialLibraryEntry = selectedLibraryEntry,
                             active = route == TvRoute.DETAIL,
-                            onBack = ::closeDetail,
-                            onWatch = { enriched, episode, startPositionMs ->
-                                selectedMedia = enriched
-                                selectedEpisode = episode
-                                initialPositionMs = startPositionMs
-                                sourceReturnRoute = TvRoute.DETAIL
-                                route = TvRoute.SOURCE
-                            },
-                            onOpenRelated = { related ->
-                                selectedMedia?.let { current ->
-                                    detailBackStack = detailBackStack + current
-                                }
-                                selectedMedia = related
-                                selectedLibraryEntry = null
-                                selectedEpisode = null
-                                initialPositionMs = 0L
-                            },
-                            onOpenEntity = ::openEntityResults,
+                            onBack = navigation::closeDetail,
+                            onWatch = navigation::openSourcesFromDetails,
+                            onOpenRelated = navigation::openRelated,
+                            onOpenEntity = navigation::openEntityResults,
                             onLibraryChanged = { notifyLibraryChanged() },
                         )
                     }
