@@ -25,12 +25,8 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -46,20 +42,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -68,9 +58,6 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
@@ -89,11 +76,9 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Replay10
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SettingsInputComponent
 import androidx.compose.material.icons.filled.SkipNext
-import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -104,21 +89,16 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.viewinterop.AndroidView
@@ -138,12 +118,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
@@ -154,9 +132,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.IntOffset
@@ -266,7 +242,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
-private enum class AppTab {
+internal enum class AppTab {
     HOME,
     SEARCH,
     LIBRARY,
@@ -288,50 +264,6 @@ internal enum class DetailSurface {
     SOURCES,
     PLAYER,
 }
-
-private enum class SettingsPage {
-    ROOT,
-    VUEO_SYNC,
-    CONTENT_MANAGER,
-    ADDONS,
-    PLUGINS,
-    CATALOG_ORDER,
-    COLLECTIONS,
-    ENHANCEMENTS,
-    TRAKT,
-    TMDB,
-    MDBLIST,
-    GEMINI,
-    PLAYBACK,
-    SUBTITLES,
-    SOURCES,
-    APPEARANCE,
-    DATA_STORAGE,
-    ABOUT,
-}
-
-private fun parentSettingsPage(
-    page: SettingsPage,
-): SettingsPage =
-    when (page) {
-        SettingsPage.ADDONS,
-        SettingsPage.PLUGINS,
-        SettingsPage.COLLECTIONS,
-        SettingsPage.CATALOG_ORDER ->
-            SettingsPage.CONTENT_MANAGER
-
-        SettingsPage.TRAKT,
-        SettingsPage.TMDB,
-        SettingsPage.MDBLIST,
-        SettingsPage.GEMINI ->
-            SettingsPage.ENHANCEMENTS
-
-        SettingsPage.ROOT ->
-            SettingsPage.ROOT
-
-        else ->
-            SettingsPage.ROOT
-    }
 
 internal enum class SearchTypeFilter(
     val label: String,
@@ -941,111 +873,15 @@ fun VueoApp(
             AppSurface.ROOT -> Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
-            Box(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .navigationBarsPadding()
-                        .padding(
-                            start = 18.dp,
-                            end = 18.dp,
-                            top = 6.dp,
-                            bottom = 10.dp,
-                        ),
-            ) {
-                Surface(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .height(76.dp),
-                    shape =
-                        RoundedCornerShape(
-                            34.dp
-                        ),
-                    color =
-                        VueoPalette.Nav
-                            .copy(
-                                alpha = .97f
-                            ),
-                    border =
-                        androidx.compose
-                            .foundation
-                            .BorderStroke(
-                                width = 1.dp,
-                                color =
-                                    VueoPalette.Stroke
-                                        .copy(
-                                            alpha = .55f
-                                        ),
-                            ),
-                    shadowElevation =
-                        14.dp,
-                ) {
-                    Row(
-                        modifier =
-                            Modifier.fillMaxSize(),
-                        verticalAlignment =
-                            Alignment.CenterVertically,
-                    ) {
-                        BottomTab(
-                            tab = AppTab.HOME,
-                            selected = selectedTab,
-                            icon =
-                                Icons.Default.Home,
-                            label = "Home",
-                        ) {
-                            selectedCatalogRow =
-                                null
-                            selectedTab = it
-                            settingsPage =
-                                SettingsPage.ROOT
-                        }
-
-                        BottomTab(
-                            tab = AppTab.SEARCH,
-                            selected = selectedTab,
-                            icon =
-                                Icons.Default.Search,
-                            label = "Search",
-                        ) {
-                            selectedCatalogRow =
-                                null
-                            selectedTab = it
-                            settingsPage =
-                                SettingsPage.ROOT
-                        }
-
-                        BottomTab(
-                            tab = AppTab.LIBRARY,
-                            selected = selectedTab,
-                            icon =
-                                Icons.Default
-                                    .VideoLibrary,
-                            label = "Library",
-                        ) {
-                            selectedCatalogRow =
-                                null
-                            selectedTab = it
-                            settingsPage =
-                                SettingsPage.ROOT
-                        }
-
-                        ProfileBottomTab(
-                            tab = AppTab.SETTINGS,
-                            selected = selectedTab,
-                            profile =
-                                profileStore
-                                    .activeProfile(),
-                        ) {
-                            selectedCatalogRow =
-                                null
-                            selectedTab = it
-                            settingsPage =
-                                SettingsPage.ROOT
-                        }
-                    }
-                }
-            }
+            MobileBottomBar(
+                selected = selectedTab,
+                profile = profileStore.activeProfile(),
+                onSelect = { tab ->
+                    selectedCatalogRow = null
+                    selectedTab = tab
+                    settingsPage = SettingsPage.ROOT
+                },
+            )
         },
     ) { padding ->
         Box(
@@ -1181,233 +1017,49 @@ fun VueoApp(
                     },
                 )
 
-                AppTab.SETTINGS -> when (
-                    currentSettingsPage
-                ) {
-                    SettingsPage.ROOT ->
-                        VueoSettingsHub(
-                            engine = engine,
-                            settingsStore = settingsStore,
-                            profileStore = profileStore,
-                            retainedState = settingsRetainedState,
-                            profileVersion = profileVersion,
-                            libraryVersion = libraryVersion,
-                            contentVersion = contentVersion,
-                            onProfiles = {
-                                showProfilePicker = true
-                                profilePickerOpenedFromApp = true
-                            },
-                            onSync = { settingsPage = SettingsPage.VUEO_SYNC },
-                            onContentManager = {
-                                settingsPage = SettingsPage.CONTENT_MANAGER
-                            },
-                            onEnhancements = {
-                                settingsPage = SettingsPage.ENHANCEMENTS
-                            },
-                            onPlayback = {
-                                settingsPage = SettingsPage.PLAYBACK
-                            },
-                            onSubtitles = {
-                                settingsPage = SettingsPage.SUBTITLES
-                            },
-                            onSources = {
-                                settingsPage = SettingsPage.SOURCES
-                            },
-                            onAppearance = {
-                                settingsPage = SettingsPage.APPEARANCE
-                            },
-                            onDataStorage = {
-                                settingsPage = SettingsPage.DATA_STORAGE
-                            },
-                            onAbout = {
-                                settingsPage = SettingsPage.ABOUT
-                            },
+                AppTab.SETTINGS -> MobileSettingsNavigation(
+                    page = currentSettingsPage,
+                    engine = engine,
+                    store = store,
+                    settingsStore = settingsStore,
+                    libraryStore = libraryStore,
+                    profileStore = profileStore,
+                    retainedState = settingsRetainedState,
+                    profileId = navigationProfile.id,
+                    profileVersion = profileVersion,
+                    libraryVersion = libraryVersion,
+                    contentVersion = contentVersion,
+                    addonListRevision = addonListRevision,
+                    accountReturnHint = accountReturnHint,
+                    pendingAddonManifestUrl = pendingAddonManifestUrl,
+                    onPendingAddonManifestConsumed = onPendingAddonManifestConsumed,
+                    onNavigate = { settingsPage = it },
+                    onProfiles = {
+                        showProfilePicker = true
+                        profilePickerOpenedFromApp = true
+                    },
+                    onContentChanged = { contentVersion++ },
+                    onLibraryChanged = { libraryVersion++ },
+                    onPersistentDataChanged = {
+                        store.seedDevelopmentDefaultsIfNeeded()
+                        pluginStore.seedDevelopmentDefaultsIfNeeded()
+                        reloadConfiguredAddons()
+
+                        providerCodeSync.syncMissing(
+                            pluginStore.repositories()
                         )
 
-                    SettingsPage.VUEO_SYNC -> VueoSyncSettingsScreen(onBack = { settingsPage = SettingsPage.ROOT }, returnHint = accountReturnHint)
-
-                    SettingsPage.CONTENT_MANAGER ->
-                        ContentManagerScreen(
-                            engine = engine,
-                            onBack = {
-                                settingsPage = SettingsPage.ROOT
-                            },
-                            onAddons = {
-                                settingsPage = SettingsPage.ADDONS
-                            },
-                            onPlugins = {
-                                settingsPage = SettingsPage.PLUGINS
-                            },
-                            onCollections = { settingsPage = SettingsPage.COLLECTIONS },
-                            onCatalogOrder = {
-                                settingsPage =
-                                    SettingsPage.CATALOG_ORDER
-                            },
+                        profileStore.ensureDefaultProfile()
+                        VueoPalette.applyTheme(settingsStore.appTheme())
+                        VueoPalette.applyAccent(
+                            settingsStore.appAccent()
                         )
-
-                    SettingsPage.ADDONS ->
-                        AddonsScreen(
-                            engine = engine,
-                            store = store,
-                            contentVersion = contentVersion + addonListRevision,
-                            pendingInstallManifestUrl = pendingAddonManifestUrl,
-                            onPendingInstallConsumed = onPendingAddonManifestConsumed,
-                            onContentChanged = {
-                                contentVersion++
-                            },
-                            onBack = {
-                                settingsPage = SettingsPage.CONTENT_MANAGER
-                            },
-                        )
-
-                    SettingsPage.PLUGINS ->
-                        PluginsScreen(
-                            onBack = {
-                                settingsPage = SettingsPage.CONTENT_MANAGER
-                            },
-                        )
-                    SettingsPage.COLLECTIONS ->
-                        com.vueo.shared.collections.ui.CollectionManagerScreen(
-                            engine = engine, profileId = navigationProfile.id,
-                            onBack = { settingsPage = SettingsPage.CONTENT_MANAGER },
-                            image = { url, label, modifier -> com.vueo.mobile.ui.components.NetworkImage(url, label, modifier) },
-                        )
-                    SettingsPage.CATALOG_ORDER ->
-                        CatalogOrderScreen(
-                            engine = engine,
-                            store = store,
-                            contentVersion =
-                                contentVersion,
-                            onContentChanged = {
-                                contentVersion++
-                            },
-                            onBack = {
-                                settingsPage =
-                                    SettingsPage.CONTENT_MANAGER
-                            },
-                        )
-
-                    SettingsPage.ENHANCEMENTS ->
-                        EnhancementsSettingsScreen(
-                            settingsStore = settingsStore,
-                            onBack = {
-                                settingsPage = SettingsPage.ROOT
-                            },
-                            onTrakt = {
-                                settingsPage = SettingsPage.TRAKT
-                            },
-                            onTmdb = {
-                                settingsPage = SettingsPage.TMDB
-                            },
-                            onMdblist = {
-                                settingsPage = SettingsPage.MDBLIST
-                            },
-                            onGemini = {
-                                settingsPage = SettingsPage.GEMINI
-                            },
-                        )
-
-                    SettingsPage.TRAKT ->
-                        TraktEnhancementSettingsScreen(
-                            onBack = { settingsPage = SettingsPage.ENHANCEMENTS },
-                        )
-
-                    SettingsPage.TMDB ->
-                        TmdbEnhancementSettingsScreen(
-                            settingsStore = settingsStore,
-                            onBack = {
-                                settingsPage = SettingsPage.ENHANCEMENTS
-                            },
-                        )
-
-                    SettingsPage.MDBLIST ->
-                        MdblistEnhancementSettingsScreen(
-                            settingsStore = settingsStore,
-                            onBack = {
-                                settingsPage = SettingsPage.ENHANCEMENTS
-                            },
-                        )
-
-
-                    SettingsPage.GEMINI ->
-                        GeminiEnhancementSettingsScreen(
-                            onBack = { settingsPage = SettingsPage.ENHANCEMENTS },
-                        )
-
-                    SettingsPage.PLAYBACK ->
-                        PlaybackSettingsScreen(
-                            settingsStore = settingsStore,
-                            onBack = {
-                                settingsPage = SettingsPage.ROOT
-                            },
-                        )
-
-                    SettingsPage.SUBTITLES ->
-                        SubtitleSettingsScreen(
-                            settingsStore = settingsStore,
-                            onBack = {
-                                settingsPage = SettingsPage.ROOT
-                            },
-                        )
-
-                    SettingsPage.SOURCES ->
-                        SourceSettingsScreen(
-                            settingsStore = settingsStore,
-                            onBack = {
-                                settingsPage = SettingsPage.ROOT
-                            },
-                        )
-
-                    SettingsPage.APPEARANCE ->
-                        AppearanceSettingsScreen(
-                            settingsStore =
-                                settingsStore,
-                            onBack = {
-                                settingsPage = SettingsPage.ROOT
-                            },
-                        )
-
-                    SettingsPage.DATA_STORAGE ->
-                        DataStorageSettingsScreen(
-                            libraryStore = libraryStore,
-                            settingsStore = settingsStore,
-                            onLibraryChanged = {
-                                libraryVersion++
-                            },
-                            onCatalogCacheCleared = {
-                                contentVersion++
-                            },
-                            onPersistentDataChanged = {
-                                store.seedDevelopmentDefaultsIfNeeded()
-                                pluginStore.seedDevelopmentDefaultsIfNeeded()
-                                reloadConfiguredAddons()
-
-                                providerCodeSync.syncMissing(
-                                    pluginStore.repositories()
-                                )
-
-                                profileStore.ensureDefaultProfile()
-                                VueoPalette.applyTheme(settingsStore.appTheme())
-                                VueoPalette.applyAccent(
-                                    settingsStore.appAccent()
-                                )
-                                selectedLibraryEntry = null
-                                contentVersion++
-                                libraryVersion++
-                                profileVersion++
-                            },
-                            onBack = {
-                                settingsPage = SettingsPage.ROOT
-                            },
-                        )
-
-                    SettingsPage.ABOUT ->
-                        AboutVueoSettingsScreen(
-                            onBack = {
-                                settingsPage = SettingsPage.ROOT
-                            },
-                        )
-                }
+                        selectedLibraryEntry = null
+                        contentVersion++
+                        libraryVersion++
+                        profileVersion++
+                    },
+                )
             }
         }
         }
@@ -1435,167 +1087,5 @@ fun VueoApp(
 
 }
 
-@Composable
-private fun RowScope.BottomTab(
-    tab: AppTab,
-    selected: AppTab,
-    icon: ImageVector,
-    label: String,
-    onSelect: (AppTab) -> Unit,
-) {
-    NavigationBarItem(
-        selected = selected == tab,
-        onClick = {
-            onSelect(tab)
-        },
-        icon = {
-            Icon(
-                imageVector = icon,
-                contentDescription =
-                    label,
-                modifier =
-                    Modifier.size(
-                        24.dp
-                    ),
-            )
-        },
-        label = {
-            Text(
-                label,
-                fontSize = 10.sp,
-                fontWeight =
-                    if (
-                        selected == tab
-                    ) {
-                        FontWeight.Bold
-                    } else {
-                        FontWeight.Medium
-                    },
-            )
-        },
-        colors =
-            NavigationBarItemDefaults
-                .colors(
-                    selectedIconColor =
-                        VueoPalette.Accent,
-                    selectedTextColor =
-                        VueoPalette.Accent,
-                    indicatorColor =
-                        VueoPalette.Accent
-                            .copy(
-                                alpha = .16f
-                            ),
-                    unselectedIconColor =
-                        VueoPalette.Muted,
-                    unselectedTextColor =
-                        VueoPalette.Muted,
-                ),
-    )
-}
-
 private fun VueoProfile.mobileHomeStateKey(): String =
     "home:$id:${if (isKids) "kids:$kidsMaxAge" else "standard"}"
-
-@Composable
-private fun RowScope.ProfileBottomTab(
-    tab: AppTab,
-    selected: AppTab,
-    profile: VueoProfile,
-    onSelect: (AppTab) -> Unit,
-) {
-    val profileTabSelected = selected == tab
-    val profileAvatarSize by animateDpAsState(
-        targetValue = if (profileTabSelected) 30.dp else 28.dp,
-        animationSpec = tween(
-            durationMillis = VueoMotion.QUICK_MS,
-            easing = VueoMotion.EaseOut,
-        ),
-        label = "VUEO profile tab avatar size",
-    )
-    val profileBorderWidth by animateDpAsState(
-        targetValue = if (profileTabSelected) 2.dp else 1.dp,
-        animationSpec = tween(
-            durationMillis = VueoMotion.QUICK_MS,
-            easing = VueoMotion.EaseOut,
-        ),
-        label = "VUEO profile tab border width",
-    )
-    val profileBorderColor by animateColorAsState(
-        targetValue =
-            if (profileTabSelected) {
-                VueoPalette.Accent
-            } else {
-                VueoPalette.Stroke
-            },
-        animationSpec = tween(
-            durationMillis = VueoMotion.QUICK_MS,
-            easing = VueoMotion.EaseOut,
-        ),
-        label = "VUEO profile tab border color",
-    )
-
-    NavigationBarItem(
-        selected = selected == tab,
-        onClick = {
-            onSelect(tab)
-        },
-        icon = {
-            Surface(
-                modifier =
-                    Modifier.size(
-                        profileAvatarSize
-                    ),
-                shape = CircleShape,
-                color =
-                    VueoPalette.SurfaceStrong,
-                border =
-                    androidx.compose
-                        .foundation
-                        .BorderStroke(
-                            width =
-                                profileBorderWidth,
-                            color =
-                                profileBorderColor,
-                        ),
-            ) {
-                ProfileAvatar(profile = profile, size = 30)
-            }
-        },
-        label = {
-            Text(
-                text =
-                    profile.name
-                        .trim()
-                        .ifBlank { "Profile" },
-                fontSize = 11.sp,
-                fontWeight =
-                    if (
-                        selected == tab
-                    ) {
-                        FontWeight.Bold
-                    } else {
-                        FontWeight.Medium
-                    },
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        },
-        colors =
-            NavigationBarItemDefaults
-                .colors(
-                    selectedIconColor =
-                        VueoPalette.Accent,
-                    selectedTextColor =
-                        VueoPalette.Accent,
-                    indicatorColor =
-                        VueoPalette.Accent
-                            .copy(
-                                alpha = .12f
-                            ),
-                    unselectedIconColor =
-                        VueoPalette.Muted,
-                    unselectedTextColor =
-                        VueoPalette.Muted,
-                ),
-    )
-}
