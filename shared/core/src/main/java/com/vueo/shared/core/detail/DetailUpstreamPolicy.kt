@@ -2,6 +2,7 @@ package com.vueo.shared.core.detail
 
 import com.vueo.shared.core.enrichment.RichDetailsClient
 import com.vueo.shared.core.enrichment.TmdbEnhancementClient
+import com.vueo.shared.core.extensions.UnifiedMediaEngine
 import com.vueo.shared.core.media.EpisodeItem
 import com.vueo.shared.core.media.MediaItem
 
@@ -17,6 +18,9 @@ object DetailUpstreamPolicy {
         if (tmdbApiKey.isBlank() || !item.id.startsWith("tmdb:")) return item
         return TmdbEnhancementClient.prepareForCore(item, tmdbApiKey)
     }
+
+    suspend fun loadCore(item: MediaItem, engine: UnifiedMediaEngine): MediaItem =
+        normalizeSeriesEpisodes(engine.loadMeta(item))
 
     fun normalizeSeriesEpisodes(media: MediaItem): MediaItem {
         if (media.type != "series" || media.episodes.isEmpty()) return media

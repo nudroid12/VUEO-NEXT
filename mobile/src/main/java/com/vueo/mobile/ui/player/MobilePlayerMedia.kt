@@ -233,7 +233,6 @@ import com.vueo.shared.core.player.PlayerSourceRecoverySession
 import com.vueo.shared.core.player.PLAYER_REBUFFER_TIMEOUT_MS
 import com.vueo.shared.core.player.PLAYER_RECOVERY_SOURCE_TIMEOUT_MS
 import com.vueo.shared.core.player.PLAYER_STARTUP_TIMEOUT_MS
-import com.vueo.mobile.core.storage.VueoDataMigration
 import com.vueo.mobile.core.update.VueoUpdateManager
 import com.vueo.shared.core.media.SubtitleTrack
 import com.vueo.shared.core.plugin.PluginStore
@@ -248,7 +247,6 @@ import com.vueo.shared.core.plugin.PluginRepositoryClient
 import com.vueo.shared.core.media.EpisodeItem
 import com.vueo.shared.core.media.MediaCompany
 import com.vueo.shared.core.media.MediaItem
-import com.vueo.shared.core.media.MediaTypePolicy
 import com.vueo.shared.core.media.MediaPerson
 import com.vueo.shared.core.media.StreamSource
 import com.vueo.shared.core.storage.ContentManagerStore as AddonStore
@@ -510,16 +508,6 @@ internal fun subtitleMimeType(
         SubtitleFormat.SSA -> MimeTypes.TEXT_SSA
         SubtitleFormat.TTML -> MimeTypes.APPLICATION_TTML
         SubtitleFormat.SUBRIP -> MimeTypes.APPLICATION_SUBRIP
-    }
-
-internal fun selectedVideoId(
-    media: MediaItem,
-    episode: EpisodeItem?,
-): String? =
-    if (MediaTypePolicy.isSeries(media.type)) {
-        episode?.id
-    } else {
-        media.id
     }
 
 internal fun playbackTitle(

@@ -5,14 +5,14 @@ import com.vueo.shared.core.media.MediaItem
 import com.vueo.shared.core.media.StreamSource
 import com.vueo.shared.core.player.PlayerSourcePolicy
 import com.vueo.shared.core.source.ProviderSourceDetails
-import com.vueo.tv.core.TvSourceBundle
+import com.vueo.shared.core.source.SourceDiscoveryBundle
 
 internal const val SOURCE_PROVIDER_ALL = "__vueo_all_sources__"
 
 internal data class TvSourcePresentationState(
     val media: MediaItem,
     val episode: EpisodeItem?,
-    val bundle: TvSourceBundle?,
+    val bundle: SourceDiscoveryBundle?,
     val searching: Boolean,
     val progress: String,
     val rawCount: Int,

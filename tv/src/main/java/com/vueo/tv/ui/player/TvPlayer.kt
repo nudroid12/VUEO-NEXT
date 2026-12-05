@@ -118,7 +118,7 @@ import com.vueo.shared.core.source.SourceSelector
 import com.vueo.shared.core.storage.PlayerVideoFit
 import com.vueo.shared.core.storage.SubtitleVisibility
 import com.vueo.tv.core.TvRuntime
-import com.vueo.tv.core.TvSourceBundle
+import com.vueo.shared.core.source.SourceDiscoveryBundle
 import com.vueo.tv.ui.TvDesign
 import com.vueo.tv.ui.motion.TvMotion
 import com.vueo.tv.ui.motion.tvPanelEnter
@@ -185,8 +185,8 @@ fun TvPlayerScreen(
     runtime: TvRuntime,
     media: VueoMediaItem,
     episode: EpisodeItem?,
-    bundle: TvSourceBundle,
-    bundleState: State<TvSourceBundle?>,
+    bundle: SourceDiscoveryBundle,
+    bundleState: State<SourceDiscoveryBundle?>,
     source: StreamSource,
     initialPositionMs: Long,
     playerSessionId: Int,

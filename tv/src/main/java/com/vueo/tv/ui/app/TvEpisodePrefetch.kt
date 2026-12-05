@@ -5,7 +5,7 @@ import com.vueo.shared.core.media.StreamSource
 import com.vueo.shared.core.media.SubtitleTrack
 import com.vueo.shared.core.player.NextEpisodeSourcePolicy
 import com.vueo.shared.core.source.SourceDiscoveryControl
-import com.vueo.tv.core.TvSourceBundle
+import com.vueo.shared.core.source.SourceDiscoveryBundle
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.sync.Mutex
@@ -22,7 +22,7 @@ internal class TvEpisodePrefetch(
     val sourcesReady = CompletableDeferred<Unit>()
     val validationMutex = Mutex()
     var job: Job? = null
-    var bundle: TvSourceBundle? = null
+    var bundle: SourceDiscoveryBundle? = null
     var matchedSource: StreamSource? = null
     var matchedAtMs: Long = 0L
     var subtitlesResolved = false

@@ -39,7 +39,7 @@ import com.vueo.tv.ui.tvSidebarIsPillMode
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.CancellationException
 import com.vueo.shared.core.diagnostics.PerformanceDiagnostics
-import com.vueo.tv.core.TvTitleArtwork
+import com.vueo.shared.core.detail.DetailSupplementalClient
 
 @Composable
 internal fun TvHomePresentation(
@@ -167,7 +167,7 @@ internal fun TvHomePresentation(
             return@LaunchedEffect
         }
         val artwork = try {
-            TvTitleArtwork.load(next.media, artworkApiKey)
+            DetailSupplementalClient.load(next.media, artworkApiKey)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
@@ -195,7 +195,7 @@ internal fun TvHomePresentation(
         delay(750L)
         if (verticalMotionActive || rapidHorizontalNavigation) return@LaunchedEffect
         try {
-            val artwork = TvTitleArtwork.load(adjacent.media, artworkApiKey)
+            val artwork = DetailSupplementalClient.load(adjacent.media, artworkApiKey)
             tvPrefetchImage(context, artwork.logo, logoSize)
             // A bounded decode primes the disk cache for the large hero as well.
             tvPrefetchImage(context, adjacent.media.background ?: adjacent.media.poster, IntSize(960, 540))

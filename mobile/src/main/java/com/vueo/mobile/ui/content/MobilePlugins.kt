@@ -218,7 +218,6 @@ import com.vueo.shared.core.player.PlayerSourceRecoverySession
 import com.vueo.shared.core.player.PLAYER_REBUFFER_TIMEOUT_MS
 import com.vueo.shared.core.player.PLAYER_RECOVERY_SOURCE_TIMEOUT_MS
 import com.vueo.shared.core.player.PLAYER_STARTUP_TIMEOUT_MS
-import com.vueo.mobile.core.storage.VueoDataMigration
 import com.vueo.mobile.core.update.VueoUpdateManager
 import com.vueo.shared.core.media.SubtitleTrack
 import com.vueo.shared.core.plugin.PluginStore

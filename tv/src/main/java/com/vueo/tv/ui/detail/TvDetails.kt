@@ -22,11 +22,8 @@ import com.vueo.shared.core.media.MediaItem
 import com.vueo.shared.core.storage.LibraryPlaybackEntry
 import com.vueo.shared.core.search.MediaEntityTarget
 import com.vueo.tv.core.TvRuntime
-import com.vueo.tv.core.TvTitleArtwork
-import com.vueo.tv.core.enrichDetailRichDetails
-import com.vueo.tv.core.enrichDetailTmdb
-import com.vueo.tv.core.loadCoreDetail
-import com.vueo.tv.core.prepareDetailForCore
+import com.vueo.shared.core.detail.DetailSupplementalClient
+import com.vueo.shared.core.detail.DetailSupplementalInfo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -111,10 +108,10 @@ fun TvDetailScreen(
         mutableStateOf<List<LibraryPlaybackEntry>>(emptyList())
     }
     var vueoExtras by remember(initial.id, initial.type, initial.sourceExtensionId) {
-        mutableStateOf(TvTitleArtwork.cached(initialShell, artworkApiKey) ?: TvDetailVueoExtras())
+        mutableStateOf(DetailSupplementalClient.cached(initialShell, artworkApiKey) ?: DetailSupplementalInfo())
     }
     var titleArtworkLoading by remember(initial.id, initial.type, initial.sourceExtensionId) {
-        mutableStateOf(TvTitleArtwork.cached(initialShell, artworkApiKey) == null && artworkApiKey.isNotBlank())
+        mutableStateOf(DetailSupplementalClient.cached(initialShell, artworkApiKey) == null && artworkApiKey.isNotBlank())
     }
     var episodeRatings by remember(initial.id, initial.type, initial.sourceExtensionId) {
         mutableStateOf<Map<Pair<Int, Int>, Double>>(emptyMap())
@@ -208,12 +205,12 @@ fun TvDetailScreen(
         related = emptyList()
         tmdbMoreLikeThisEnabled = runtime.settingsStore.recommendationEngine() == RecommendationEngine.TMDB
         dnaMatch = null
-        vueoExtras = TvTitleArtwork.cached(initialShell, artworkApiKey) ?: TvDetailVueoExtras()
-        titleArtworkLoading = TvTitleArtwork.cached(initialShell, artworkApiKey) == null && artworkApiKey.isNotBlank()
+        vueoExtras = DetailSupplementalClient.cached(initialShell, artworkApiKey) ?: DetailSupplementalInfo()
+        titleArtworkLoading = DetailSupplementalClient.cached(initialShell, artworkApiKey) == null && artworkApiKey.isNotBlank()
         launch {
             try {
                 val loadedArtwork = PerformanceDiagnostics.measuredContext(Dispatchers.IO, "tv_details_hydrate_1", Tab.DETAILS) {
-                    TvTitleArtwork.load(initialShell, artworkApiKey)
+                    DetailSupplementalClient.load(initialShell, artworkApiKey)
                 }
                 if (sessionCurrent()) {
                     vueoExtras = loadedArtwork
@@ -255,7 +252,7 @@ fun TvDetailScreen(
         // normalization stay off Main. Back must never wait for these.
         val prepared = try {
             PerformanceDiagnostics.measuredContext(Dispatchers.IO, "tv_details_prepare_core_3", Tab.DETAILS) {
-                runtime.prepareDetailForCore(initial)
+                DetailUpstreamPolicy.prepareForCore(initial, runtime.pluginStore.tmdbApiKey())
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -266,7 +263,7 @@ fun TvDetailScreen(
 
         val core = try {
             PerformanceDiagnostics.measuredContext(Dispatchers.IO, "tv_details_load_core_4", Tab.DETAILS) {
-                runtime.loadCoreDetail(prepared)
+                DetailUpstreamPolicy.loadCore(prepared, runtime.engine)
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -313,7 +310,12 @@ fun TvDetailScreen(
         launch {
             var enriched = try {
                 PerformanceDiagnostics.measuredContext(Dispatchers.IO, "tv_details_enrich_metadata_9", Tab.DETAILS) {
-                    runtime.enrichDetailTmdb(core)
+                    DetailUpstreamPolicy.enrichTmdb(
+                        media = core,
+                        tmdbApiKey = runtime.pluginStore.tmdbApiKey(),
+                        metadataEnabled = runtime.settingsStore.tmdbMetadataEnrichmentEnabled(),
+                        artworkEnabled = runtime.settingsStore.tmdbArtworkEnrichmentEnabled(),
+                    )
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -330,7 +332,11 @@ fun TvDetailScreen(
 
             val rich = try {
                 PerformanceDiagnostics.measuredContext(Dispatchers.IO, "tv_details_enrich_metadata_10", Tab.DETAILS) {
-                    runtime.enrichDetailRichDetails(enriched)
+                    DetailUpstreamPolicy.enrichRichDetails(
+                        media = enriched,
+                        tmdbApiKey = runtime.pluginStore.tmdbApiKey(),
+                        enabled = runtime.settingsStore.tmdbMetadataEnrichmentEnabled(),
+                    )
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -530,7 +536,7 @@ internal data class TvDetailPresentationState(
     val loading: Boolean,
     val watchlisted: Boolean,
     val movieWatched: Boolean,
-    val vueoExtras: TvDetailVueoExtras,
+    val vueoExtras: DetailSupplementalInfo,
     val titleArtworkLoading: Boolean,
     val ratings: List<MediaRating>,
     val episodeRatings: Map<Pair<Int, Int>, Double>,

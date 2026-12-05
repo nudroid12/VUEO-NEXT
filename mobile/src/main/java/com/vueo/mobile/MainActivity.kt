@@ -8,7 +8,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.mutableStateOf
 import com.vueo.shared.core.diagnostics.RuntimeDiagnostics
-import com.vueo.mobile.core.extensions.normalizeStremioAddonManifestUrl
+import com.vueo.shared.core.stremio.StremioUrls
 import com.vueo.shared.core.storage.SettingsStore
 import com.vueo.mobile.ui.VueoApp
 import com.vueo.mobile.ui.VueoPalette
@@ -31,7 +31,8 @@ class MainActivity : ComponentActivity() {
             setIntent(Intent(sourceIntent).apply { data = null })
             return
         }
-        val normalized = normalizeStremioAddonManifestUrl(sourceIntent.dataString) ?: return
+        val rawUrl = sourceIntent.dataString ?: return
+        val normalized = runCatching { StremioUrls.normalizeManifest(rawUrl) }.getOrNull() ?: return
         pendingAddonManifestUrl.value = normalized
     }
 

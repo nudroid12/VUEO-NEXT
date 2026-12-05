@@ -12,7 +12,7 @@ import com.vueo.shared.core.media.MediaItem
 import com.vueo.shared.core.media.StreamSource
 import com.vueo.shared.core.player.PlayerSourcePolicy
 import com.vueo.tv.core.TvRuntime
-import com.vueo.tv.core.TvSourceBundle
+import com.vueo.shared.core.source.SourceDiscoverySnapshot
 import java.net.URI
 
 /**
@@ -29,14 +29,14 @@ fun TvSourceScreen(
     runtime: TvRuntime,
     media: MediaItem,
     episode: EpisodeItem?,
-    discovery: com.vueo.tv.core.TvSourceDiscoverySnapshot?,
+    discovery: SourceDiscoverySnapshot?,
     discoveryRunning: Boolean,
     discoveryError: String?,
     sourceOpenFailed: Boolean,
     onBack: () -> Unit,
     onRefresh: () -> Unit,
     onStop: () -> Unit,
-    onPlay: (TvSourceBundle, StreamSource) -> Unit,
+    onPlay: (SourceDiscoveryBundle, StreamSource) -> Unit,
 ) {
     BackHandler(enabled = active, onBack = onBack)
 

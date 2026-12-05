@@ -31,6 +31,8 @@ import com.vueo.shared.core.plugin.ProviderCodeSyncManager
 import com.vueo.shared.core.recommendation.RelatedContentOrchestrator
 import com.vueo.shared.core.source.SourceDiscoveryCache
 import com.vueo.shared.core.source.SourceDiscoveryEngine
+import com.vueo.shared.core.source.SourceDiscoverySnapshot
+import com.vueo.shared.core.source.SourceDiscoveryBundle
 import com.vueo.shared.core.source.SourceDiscoveryRequest
 import com.vueo.shared.core.storage.ContentManagerStore
 import com.vueo.shared.core.storage.LibraryStore
@@ -480,13 +482,9 @@ class TvRuntime(context: Context) {
         sourceProviderName: String? = null,
         discoverSubtitles: Boolean = true,
         onProgress: (String) -> Unit = {},
-        onUpdate: (TvSourceDiscoverySnapshot) -> Unit = {},
-    ): TvSourceBundle {
-        val videoId = if (MediaTypePolicy.isSeries(item.type)) {
-            episode?.id ?: item.id
-        } else {
-            item.id
-        }
+        onUpdate: (SourceDiscoverySnapshot) -> Unit = {},
+    ): SourceDiscoveryBundle {
+        val videoId = MediaTypePolicy.playbackVideoId(item, episode) ?: item.id
         return sourceDiscoveryEngine.discover(
             request = SourceDiscoveryRequest(
                 item = item,
@@ -509,11 +507,7 @@ class TvRuntime(context: Context) {
         episode: EpisodeItem?,
         onProgress: (List<SubtitleTrack>) -> Unit = {},
     ): List<SubtitleTrack> {
-        val videoId = if (MediaTypePolicy.isSeries(item.type)) {
-            episode?.id ?: item.id
-        } else {
-            item.id
-        }
+        val videoId = MediaTypePolicy.playbackVideoId(item, episode) ?: item.id
         return sourceDiscoveryEngine.discoverSubtitlesOnly(
             item = item,
             videoId = videoId,
@@ -581,5 +575,3 @@ data class TvAddonRefreshSummary(
     val failed: Int,
 )
 
-typealias TvSourceDiscoverySnapshot = com.vueo.shared.core.source.SourceDiscoverySnapshot
-typealias TvSourceBundle = com.vueo.shared.core.source.SourceDiscoveryBundle

@@ -253,7 +253,6 @@ import com.vueo.shared.core.player.PlayerSourceRecoverySession
 import com.vueo.shared.core.player.PLAYER_REBUFFER_TIMEOUT_MS
 import com.vueo.shared.core.player.PLAYER_RECOVERY_SOURCE_TIMEOUT_MS
 import com.vueo.shared.core.player.PLAYER_STARTUP_TIMEOUT_MS
-import com.vueo.mobile.core.storage.VueoDataMigration
 import com.vueo.mobile.core.update.VueoUpdateManager
 import com.vueo.shared.core.media.SubtitleTrack
 import com.vueo.shared.core.plugin.PluginStore
@@ -867,11 +866,7 @@ internal fun MediaDetailsScreen(
         val coreItem =
             try {
                 PerformanceDiagnostics.measuredContext(Dispatchers.IO, "mobile_details_normalize_episodes_4", Tab.DETAILS) {
-                    DetailUpstreamPolicy.normalizeSeriesEpisodes(
-                        engine.loadMeta(
-                            preparedItem
-                        )
-                    )
+                    DetailUpstreamPolicy.loadCore(preparedItem, engine)
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -1140,7 +1135,7 @@ internal fun MediaDetailsScreen(
             episodePrefetch?.cancel()
         }
 
-        val targetVideoId = selectedVideoId(
+        val targetVideoId = MediaTypePolicy.playbackVideoId(
             media = item,
             episode = target,
         ) ?: return
@@ -1327,7 +1322,7 @@ internal fun MediaDetailsScreen(
         selectedPlaybackStartPositionMs = startPositionMs.coerceAtLeast(0L)
         if (autoPlayFirst) returnToSourcesOnPlayerExit = false
 
-        val targetVideoId = selectedVideoId(
+        val targetVideoId = MediaTypePolicy.playbackVideoId(
             media = item,
             episode = targetEpisode,
         ) ?: return
@@ -1963,7 +1958,7 @@ internal fun MediaDetailsScreen(
                         }
 
                         val videoId =
-                            selectedVideoId(item, selectedEpisode)
+                            MediaTypePolicy.playbackVideoId(item, selectedEpisode)
 
                         if (
                             videoId != null &&
@@ -2306,7 +2301,7 @@ internal fun MediaDetailsScreen(
                     ),
             ) {
                 val videoId =
-                    selectedVideoId(
+                    MediaTypePolicy.playbackVideoId(
                         item,
                         selectedEpisode,
                     )

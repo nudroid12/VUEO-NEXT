@@ -5,6 +5,13 @@ import com.vueo.shared.core.enrichment.MetadataHttp
 import com.vueo.shared.core.media.MediaItem
 import com.vueo.shared.core.media.MediaTypePolicy
 import com.vueo.shared.core.plugin.TmdbResolver
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.SimpleDateFormat
@@ -20,13 +27,44 @@ data class DetailSupplementalInfo(
 )
 
 object DetailSupplementalClient {
-    suspend fun load(media: MediaItem, tmdbApiKey: String): DetailSupplementalInfo {
+    private data class Key(val id: String, val type: String, val source: String?, val apiKey: String)
+    private val cache = LinkedHashMap<Key, DetailSupplementalInfo>(96, .75f, true)
+    private val locks = Array(32) { Mutex() }
+    private val permits = Semaphore(2)
+
+    private fun key(media: MediaItem, apiKey: String) =
+        Key(media.id, media.type, media.sourceExtensionId, apiKey.trim())
+
+    fun cached(media: MediaItem, apiKey: String): DetailSupplementalInfo? =
+        synchronized(cache) { cache[key(media, apiKey)] }
+
+    suspend fun load(media: MediaItem, tmdbApiKey: String): DetailSupplementalInfo = withContext(Dispatchers.IO) {
+        val key = key(media, tmdbApiKey)
+        synchronized(cache) { cache[key] }?.let { return@withContext it }
+        locks[(key.hashCode() and Int.MAX_VALUE) % locks.size].withLock {
+            synchronized(cache) { cache[key] }?.let { return@withLock it }
+            val artwork = permits.withPermit { fetch(media, tmdbApiKey) }
+            synchronized(cache) {
+                cache[key] = artwork
+                while (cache.size > 96) cache.remove(cache.keys.first())
+            }
+            artwork
+        }
+    }
+
+    private suspend fun fetch(media: MediaItem, tmdbApiKey: String): DetailSupplementalInfo {
         val apiKey = tmdbApiKey.trim()
         if (apiKey.isBlank()) return DetailSupplementalInfo()
         val isSeries = MediaTypePolicy.isSeries(media.type)
         val endpoint = if (isSeries) "tv" else "movie"
-        val tmdbId = runCatching { TmdbResolver.resolve(media.id, media.type, apiKey) }.getOrNull()
-            ?: resolveByTitle(media, apiKey) ?: return DetailSupplementalInfo()
+        val resolvedId = try {
+            TmdbResolver.resolve(media.id, media.type, apiKey)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            null
+        }
+        val tmdbId = resolvedId ?: resolveByTitle(media, apiKey) ?: return DetailSupplementalInfo()
         val detailUrl = "https://api.themoviedb.org/3/$endpoint/${Uri.encode(tmdbId)}?api_key=${Uri.encode(apiKey)}&append_to_response=images,videos&include_image_language=en,null"
         val json = JSONObject(MetadataHttp.get(detailUrl))
         return DetailSupplementalInfo(
