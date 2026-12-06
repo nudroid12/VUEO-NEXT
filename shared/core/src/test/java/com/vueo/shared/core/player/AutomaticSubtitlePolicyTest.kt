@@ -18,6 +18,9 @@ class AutomaticSubtitlePolicyTest {
         val malay = Track("Malay", "ms-1", "ms")
         assertEquals(malay, choose(listOf(Track("English", "eng-1", "en"), malay)))
         assertFalse(AutomaticSubtitlePolicy.isAi("Malay", "ms-1"))
+        assertFalse(AutomaticSubtitlePolicy.isAi("Thai", "thai-1"))
+        assertFalse(AutomaticSubtitlePolicy.isAi("Main dialogue", "main-track"))
+        assertTrue(AutomaticSubtitlePolicy.isAi(null, "external:vueo-smartsubs-ai:gemini-ai-1"))
     }
     @Test fun appropriateProviderTierPrecedesUnknownOrOppositeContent() {
         assertTrue(AdaptiveProviderOrder.tier(true, setOf("anime")) < AdaptiveProviderOrder.tier(true, setOf("movie")))

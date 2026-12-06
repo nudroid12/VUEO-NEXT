@@ -58,6 +58,8 @@ internal class MobileSourceDiscoverySession(
     val sourcePickerPluginsStoppedState = mutableStateOf(false)
     val sourcePickerSourcesStoppedState = mutableStateOf(false)
     val sourceDiscoveryGenerationState = mutableIntStateOf(0)
+    var subtitleVideoId by mutableStateOf<String?>(null)
+        private set
     val failedSourceVideoIdsState = mutableStateOf<Set<String>>(emptySet())
 
     private var loadingStreams by loadingStreamsState
@@ -117,6 +119,7 @@ internal class MobileSourceDiscoverySession(
         val retainedProviderOrder =
             sourcePickerProviderOrder.takeIf { retainPlaybackSources }.orEmpty()
 
+        subtitleVideoId = targetVideoId
         sourceDiscoveryGeneration += 1
         val discoveryGeneration = sourceDiscoveryGeneration
         sourceDiscoveryJob?.cancel()
@@ -240,7 +243,7 @@ internal class MobileSourceDiscoverySession(
                         )
                         sourcePickerStreams = readyBundle.sources
                         sourcePickerProviderOrder = listOf(matched.providerName)
-                        sourcePickerSubtitles = readyBundle.subtitles
+                        sourcePickerSubtitles = (sourcePickerSubtitles + readyBundle.subtitles).distinctBy { it.url }
                         sourcePickerRawCount = readyBundle.sources.size
                         sourcePickerNotice = null
                         sourcePickerSearching = false
@@ -296,7 +299,7 @@ internal class MobileSourceDiscoverySession(
                         val visibleStreams =
                             (retainedStreams + mergedBundle.sources).distinctBy { it.url }
                         val visibleSubtitles =
-                            (retainedSubtitles + mergedBundle.subtitles).distinctBy { it.url }
+                            (sourcePickerSubtitles + mergedBundle.subtitles).distinctBy { it.url }
                         sourcePickerStreams = visibleStreams
                         sourcePickerProviderOrder =
                             (retainedProviderOrder + snapshot.providerOrder +
@@ -355,7 +358,7 @@ internal class MobileSourceDiscoverySession(
                     (retainedProviderOrder + sourcePickerProviderOrder +
                         sourcePickerStreams.orEmpty().map { it.providerName }).distinct()
                 sourcePickerSubtitles =
-                    (retainedSubtitles + mergedResult.subtitles).distinctBy { it.url }
+                    (sourcePickerSubtitles + mergedResult.subtitles).distinctBy { it.url }
                 sourcePickerSearching = false
                 sourcePickerPluginsStopped = discoveryControl.pluginsStopped
                 sourcePickerSourcesStopped = discoveryControl.sourcesStopped

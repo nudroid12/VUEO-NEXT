@@ -2,6 +2,7 @@ package com.vueo.tv.player
 
 import com.vueo.tv.source.TvPrivateSourceLabels
 import com.vueo.tv.source.tvPrivateSourcesEnabled
+import com.vueo.shared.core.player.AutomaticSubtitlePolicy
 import com.vueo.shared.core.player.LiveSmartSubs
 import com.vueo.shared.core.player.SubtitleFlowDiagnostics
 import com.vueo.shared.core.diagnostics.PerformanceDiagnostics
@@ -489,6 +490,8 @@ fun TvPlayerScreen(
         )
     }
     var audioAutomaticSelected by remember(mediaKey) { mutableStateOf(true) }
+    var manualSubtitleChoice by remember(mediaKey, activeSource.url) { mutableStateOf(false) }
+    var automaticSubtitleTrackIds by remember(mediaKey, activeSource.url) { mutableStateOf(emptySet<String>()) }
     var subtitlePreferenceRestored by remember(bundle.videoId, activeSource.url) { mutableStateOf(false) }
     var audioPreferenceRestored by remember(bundle.videoId, activeSource.url) { mutableStateOf(false) }
     var appliedSubtitleUrls by remember(bundle.videoId, activeSource.url) {
@@ -1101,6 +1104,17 @@ fun TvPlayerScreen(
                     trackType = C.TRACK_TYPE_TEXT,
                     externalSubtitles = latestExternalSubtitlesBySelectionId.value,
                 )
+                val autoTrackIds = currentTextTracks.asSequence()
+                    .filter { choice ->
+                        choice.externalSubtitle?.let { !LiveSmartSubs.isSmart(it) }
+                            ?: !AutomaticSubtitlePolicy.isAi(choice.label, choice.selectionId)
+                    }
+                    .map { it.selectionId }
+                    .toSet()
+                if (autoTrackIds.isNotEmpty() && autoTrackIds != automaticSubtitleTrackIds) {
+                    automaticSubtitleTrackIds = autoTrackIds
+                    if (!manualSubtitleChoice) subtitlePreferenceRestored = false
+                }
                 val keepPreviousTextTracks =
                     subtitleTrackRefreshInProgress && currentTextTracks.isEmpty()
                 if (!keepPreviousTextTracks) {
@@ -1272,7 +1286,7 @@ fun TvPlayerScreen(
             }
         }
         val overlayTracksChanged: (Boolean) -> Unit = { choicesChanged ->
-            if (choicesChanged) subtitlePreferenceRestored = false
+            if (choicesChanged && !manualSubtitleChoice) subtitlePreferenceRestored = false
             listener.onTracksChanged(player.currentTracks)
         }
         liveSmartSubs.addTrackListener(overlayTracksChanged)
@@ -1452,7 +1466,7 @@ fun TvPlayerScreen(
                 audioPreferenceRestored = true
             }
 
-            if (tracksBelongToActiveSource && !subtitlePreferenceRestored && currentTextTracks.isNotEmpty()) {
+            if (tracksBelongToActiveSource && !manualSubtitleChoice && !subtitlePreferenceRestored && subtitlePreparationJob?.isActive != true && currentTextTracks.isNotEmpty()) {
                 val globalSelection = settings.lastSubtitleSelection()
                 val savedSelection = globalSelection
                 val savedLanguage = globalSelection
@@ -2393,6 +2407,7 @@ fun TvPlayerScreen(
                 com.vueo.shared.core.player.SubtitlePreparationDiagnostics.end(span)
             }
 
+            manualSubtitleChoice = true
             subtitlePreferenceRestored = true
             val sameRequestInFlight =
                 pendingSubtitleSelectionId == choice.selectionId &&
@@ -2415,9 +2430,10 @@ fun TvPlayerScreen(
             }
 
             subtitlePreparationJob?.cancel()
+            LiveSmartSubs.cancelPending(player)
             val externalSubtitle = choice.externalSubtitle
             smartSubsMessage = null
-            val cachedChoice = if (externalSubtitle != null && !forceNetworkRetry &&
+            val cachedChoice = if (externalSubtitle != null && !LiveSmartSubs.isSmart(externalSubtitle) && !forceNetworkRetry &&
                 SubtitleSessionCache.get(externalSubtitle.url) != null
             ) {
                 tvPlayerTrackChoices(
@@ -2488,7 +2504,7 @@ fun TvPlayerScreen(
                         pendingSubtitleSelectionId == choice.selectionId &&
                         preparedChoice != null
                     ) {
-                        if (forceNetworkRetry && preparedChoice.selected) {
+                        if (forceNetworkRetry && preparedChoice.selected && !LiveSmartSubs.isSmart(externalSubtitle)) {
                             // Reselecting the same external subtitle is a deliberate
                             // delivery retry: force the text renderer to reopen the
                             // freshly warmed subtitle session instead of toggling Off.
@@ -2524,6 +2540,7 @@ fun TvPlayerScreen(
                         !selectionConfirmed
                     ) {
                         if (externalSubtitle.providerId == com.vueo.shared.core.smartsubs.SmartSubsPlaybackBridge.PROVIDER_ID) {
+                            LiveSmartSubs.cancelPending(player)
                             smartSubsMessage = "Malay AI not ready or could not be selected. Retry the track or open Diagnose in Gemini settings."
                         }
                         // Preserve the user's requested selection after a slow/late
@@ -2579,6 +2596,7 @@ fun TvPlayerScreen(
                     hideControls()
                 },
                 onDisable = {
+                    manualSubtitleChoice = true
                     smartSubsMessage = null
                     subtitlePreparationJob?.cancel()
                     subtitlePreparationJob = null

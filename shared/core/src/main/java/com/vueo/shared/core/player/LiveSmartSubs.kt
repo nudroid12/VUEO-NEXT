@@ -56,10 +56,16 @@ class LiveSmartSubs(
     fun update(subtitles: List<SubtitleTrack>) {
         val incoming = subtitles.filter(::isSmart).distinctBy(PlayerTrackPolicy::externalSubtitleSelectionId)
         if (incoming == tracks) return
-        val old = tracks.firstOrNull { PlayerTrackPolicy.externalSubtitleSelectionId(it) == (selectedId ?: pendingId) }
+        val previous = tracks
         tracks = incoming
-        val replacement = tracks.firstOrNull { PlayerTrackPolicy.externalSubtitleSelectionId(it) == (selectedId ?: pendingId) }
-        if (old != null && (replacement == null || replacement.url != old.url)) clear()
+        fun changed(id: String?): Boolean {
+            if (id == null) return false
+            val old = previous.firstOrNull { PlayerTrackPolicy.externalSubtitleSelectionId(it) == id }
+            val replacement = tracks.firstOrNull { PlayerTrackPolicy.externalSubtitleSelectionId(it) == id }
+            return old != null && (replacement == null || old.url != replacement.url)
+        }
+        if (changed(selectedId)) clear()
+        else if (changed(pendingId)) cancelPending()
         tracks.forEach { SubtitleSessionCache.register(it.url, it.headers, it.textTransform) }
         notifyTracks(choicesChanged = true)
         SubtitleFlowDiagnostics.event(platform, player.currentMediaItem?.localConfiguration?.uri?.toString(),
@@ -102,12 +108,9 @@ class LiveSmartSubs(
         val id = override.mediaTrackGroup.getFormat(0).id
         val track = tracks.firstOrNull { PlayerTrackPolicy.externalSubtitleSelectionId(it) == id } ?: return false
         if (selectedId == id || pendingId == id) return true
-        clear()
+        cancelPending()
         pendingId = id
-        val requestGeneration = ++generation
-        // Text selection may change; video/audio parameters and playback cursor do not.
-        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
-            .clearOverridesOfType(C.TRACK_TYPE_TEXT).setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
+        val requestGeneration = generation
         loadJob = scope.launch {
             try {
                 check(SubtitleReadinessProbe.awaitReady(track.url)) { "Generated captions are not ready" }
@@ -131,6 +134,11 @@ class LiveSmartSubs(
                     SmartSubsCueTimeline(spans)
                 }
                 if (closed || generation != requestGeneration || pendingId != id) return@launch
+                renderJob?.cancel()
+                player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+                    .clearOverridesOfType(C.TRACK_TYPE_TEXT)
+                    .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+                    .build()
                 cuesReported = false
                 timeline = parsed
                 pendingId = null
@@ -159,15 +167,19 @@ class LiveSmartSubs(
         return true
     }
 
-    private fun clear() {
+    private fun cancelPending() {
         generation++
         loadJob?.cancel()
         loadJob = null
+        pendingId = null
+    }
+
+    private fun clear() {
+        val changed = selectedId != null || pendingId != null
+        cancelPending()
         renderJob?.cancel()
         renderJob = null
-        val changed = selectedId != null || pendingId != null
         selectedId = null
-        pendingId = null
         timeline = SmartSubsCueTimeline(emptyList())
         // Off/native track selection restores the main player's current cues.
         emitCues(player.currentCues.cues)
@@ -194,6 +206,7 @@ class LiveSmartSubs(
         fun mergedTracks(player: Player, videoTracks: Tracks = player.currentTracks): Tracks =
             sessions[player]?.let { Tracks(videoTracks.groups.toList() + it.groups()) } ?: videoTracks
         fun select(player: Player, override: TrackSelectionOverride): Boolean = sessions[player]?.select(override) == true
+        fun cancelPending(player: Player) { sessions[player]?.cancelPending() }
         fun clear(player: Player) { sessions[player]?.clear() }
         fun ownsCues(player: Player): Boolean = sessions[player]?.selectedId != null
         fun cues(player: Player): List<Cue> = sessions[player]?.currentCues() ?: player.currentCues.cues
