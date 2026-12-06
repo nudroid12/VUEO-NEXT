@@ -1,10 +1,5 @@
 package com.vueo.tv.home
 
-import com.vueo.tv.ui.motion.tvTunedSpec
-import com.vueo.tv.ui.motion.TvMotionGroup
-import com.vueo.tv.ui.motion.TvMotion
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -38,7 +33,6 @@ import com.vueo.tv.ui.tvSidebarHomeRowsViewportFraction
 import com.vueo.tv.ui.tvSidebarIsPillMode
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.CancellationException
-import com.vueo.shared.core.diagnostics.PerformanceDiagnostics
 import com.vueo.shared.core.detail.DetailSupplementalClient
 
 @Composable
@@ -212,62 +206,23 @@ internal fun TvHomePresentation(
             .background(TvDesign.Black),
     ) {
         val screenHeight = maxHeight
-        // Only a committed row controls geometry. Opening navigation or moving
-        // horizontally in that row cannot change the viewport height.
-        val activeRowKind = rows.firstOrNull { it.key == lastFocusedRowKey && it.entries.isNotEmpty() }?.kind
-            ?: rows.firstOrNull { it.key == routeFocusAnchor?.rowKey && it.entries.isNotEmpty() }?.kind
-            ?: rows.firstOrNull { it.entries.isNotEmpty() }?.kind
-            ?: TvHomeRowKind.POSTERS
+        // Keep the viewport fixed as focus moves between different card sizes.
         val portraitContentHeight = TvHomeRowKind.POSTERS.homeRowContentHeight(density)
-        val portraitRowsHeight = maxOf(
+        val rowsViewportHeight = maxOf(
             screenHeight * rowsViewportFraction,
             portraitContentHeight + 4.dp,
         ).coerceAtMost(screenHeight * .52f)
 
-        // Preserve the portrait row's bottom margin for the shorter landscape
-        // row, using the real card height and focus inset for each row kind.
-        fun viewportHeightFor(kind: TvHomeRowKind): Dp {
-            val rowContentHeight = kind.homeRowContentHeight(density)
-            val contentHeightDifference = (portraitContentHeight - rowContentHeight).coerceAtLeast(0.dp)
-            val minimumRowsHeight = (rowContentHeight + 4.dp).coerceAtMost(portraitRowsHeight)
-            return (portraitRowsHeight - contentHeightDifference).coerceAtLeast(minimumRowsHeight)
-        }
-
-        val targetRowsHeight = viewportHeightFor(activeRowKind)
-        val shortestRowsHeight = minOf(
-            viewportHeightFor(TvHomeRowKind.CONTINUE_WATCHING),
-            viewportHeightFor(TvHomeRowKind.COLLECTIONS),
-        )
-        val animatedRowsHeight by animateDpAsState(
-            targetValue = targetRowsHeight,
-            animationSpec = tvTunedSpec(
-                TvMotionGroup.TOPBAR,
-                activeRowKind != TvHomeRowKind.POSTERS,
-                tween(durationMillis = 280, easing = TvMotion.EaseInOut),
-            ),
-            label = "homeAdaptiveRowsViewport",
-        )
-        val rowsViewportHeight = animatedRowsHeight.coerceIn(shortestRowsHeight, portraitRowsHeight)
         val heroHeight = (screenHeight - rowsViewportHeight + 38.dp).coerceAtMost(screenHeight)
-        val largestHeroHeight = (screenHeight - shortestRowsHeight + 38.dp).coerceAtMost(screenHeight)
 
         // Keep the enlarged logo under the top navigation on compact displays,
         // with enough room below it for the metadata and three synopsis lines.
         val copyTopClearance = if (floatingPillMode) 62.dp else 12.dp
         val copyTextHeight = with(density) { 19.sp.toDp() * 2f + 21.sp.toDp() * 3f } + 18.dp
         val logoHeight = (
-            screenHeight - portraitRowsHeight - MODERN_HOME_HERO_COPY_BOTTOM_GAP -
+            screenHeight - rowsViewportHeight - MODERN_HOME_HERO_COPY_BOTTOM_GAP -
                 copyTopClearance - copyTextHeight
         ).coerceIn(48.dp, MODERN_HOME_LOGO_HEIGHT)
-
-        LaunchedEffect(activeRowKind, targetRowsHeight, navigationVisible) {
-            if (PerformanceDiagnostics.isCollecting() && screenHeight > 0.dp) {
-                PerformanceDiagnostics.captureRuntimeEvent(
-                    "HOME_VIEWPORT_TARGET rowKind=$activeRowKind navigation=$navigationVisible " +
-                        "target=${targetRowsHeight / screenHeight}",
-                )
-            }
-        }
 
         val catalogHeaderHeight = 54.dp
         if (catalogOnly) {
@@ -285,8 +240,8 @@ internal fun TvHomePresentation(
                 scene = heroScene,
                 heroHeight = heroHeight,
                 rowsViewportHeight = rowsViewportHeight,
-                stableHeroHeight = largestHeroHeight,
-                stableRowsViewportHeight = portraitRowsHeight,
+                stableHeroHeight = heroHeight,
+                stableRowsViewportHeight = rowsViewportHeight,
                 logoHeight = logoHeight,
             )
         }
