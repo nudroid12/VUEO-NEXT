@@ -358,7 +358,7 @@ object CatalogDiscoveryCache {
         limit: Int = 16,
         checkActive: () -> Unit = {},
     ): List<MediaItem> =
-        RelatedCatalogRanker.related(item, limit, checkActive, ::allCachedItems)
+        RelatedCatalogRanker.related(item, limit, checkActive, ::cacheSnapshot)
 
     fun blendRelated(
         item: MediaItem,
@@ -372,19 +372,9 @@ object CatalogDiscoveryCache {
 
     // Capture references while protected; flattening, filtering and ranking happen
     // after releasing the monitor used by Home's cheap freshness/read operations.
-    private data class CacheSnapshot(
-        val rows: List<CatalogRow>,
-        val searchItems: List<List<MediaItem>>,
-    ) {
-        fun allItems(): List<MediaItem> = buildList {
-            rows.forEach { addAll(it.items) }
-            searchItems.forEach { addAll(it) }
-        }
-    }
-
     @Synchronized
-    private fun cacheSnapshot(): CacheSnapshot =
-        CacheSnapshot(homeRows, searches.values.map { it.items })
+    private fun cacheSnapshot(): RelatedCatalogSnapshot =
+        RelatedCatalogSnapshot(homeRows, searches.values.map { it.items })
 
     private fun allCachedItems(): List<MediaItem> = cacheSnapshot().allItems()
 

@@ -5,6 +5,16 @@ import com.vueo.shared.core.media.MediaItem
 import kotlin.math.ln
 import kotlin.math.sqrt
 
+internal data class RelatedCatalogSnapshot(
+    val rows: List<CatalogRow>,
+    val searchItems: List<List<MediaItem>>,
+) {
+    fun allItems(): List<MediaItem> = buildList {
+        rows.forEach { addAll(it.items) }
+        searchItems.forEach { addAll(it) }
+    }
+}
+
 internal object RelatedCatalogRanker {
     private const val RELATED_MAX_CANDIDATES =
         600
@@ -13,7 +23,7 @@ internal object RelatedCatalogRanker {
         item: MediaItem,
         limit: Int = 16,
         checkActive: () -> Unit,
-        cachedItems: () -> List<MediaItem>,
+        cachedSnapshot: () -> RelatedCatalogSnapshot,
     ): List<MediaItem> {
         checkActive()
         if (limit <= 0) {
@@ -24,7 +34,8 @@ internal object RelatedCatalogRanker {
             relatedCanonicalType(
                 item.type
             )
-        val cached = cachedItems()
+        val snapshot = cachedSnapshot()
+        val cached = snapshot.allItems()
         if (cached.isEmpty()) {
             return emptyList()
         }
