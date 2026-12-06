@@ -257,15 +257,14 @@ internal fun TvModernHomeRows(
 
     val density = LocalDensity.current
     var horizontalFocusRowKey by remember { mutableStateOf<String?>(null) }
-    val defaultBringIntoViewSpec = LocalBringIntoViewSpec.current
     val suspendVerticalAlignment by rememberUpdatedState(
         !rowsLayout.catalogOnly && (routeReturnPending || fastVerticalScrolling)
     )
-    val verticalBringIntoViewSpec = remember(density, defaultBringIntoViewSpec, verticalState, rowsLayout.catalogOnly) {
+    val verticalBringIntoViewSpec = remember(density, verticalState, rowsLayout.catalogOnly) {
         val topInset = with(density) { 40.dp.toPx() }
         @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
         object : BringIntoViewSpec {
-            override val scrollAnimationSpec = defaultBringIntoViewSpec.scrollAnimationSpec
+            override val scrollAnimationSpec = TvCatalogMotion.scrollAnimation()
 
             override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
                 if ((!rowsLayout.catalogOnly && horizontalFocusRowKey != null) || suspendVerticalAlignment) {
