@@ -78,6 +78,8 @@ import com.vueo.tv.ui.TvNetworkImage
 import com.vueo.tv.ui.tvPosterActivation
 import com.vueo.tv.ui.tvSidebarIsPillMode
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.delay
@@ -334,31 +336,68 @@ internal fun TvModernHomeRows(
     }
 
     val context = LocalContext.current.applicationContext
-    LaunchedEffect(active, rowsLayout.portraitCards, verticalState, density) {
+    LaunchedEffect(active, rowsLayout.portraitCards, rowsLayout.startPadding, verticalState, density) {
         if (!active) return@LaunchedEffect
-        val portrait = rowsLayout.portraitCards
+        val portraitCards = rowsLayout.portraitCards
+        val rowStart = with(density) { rowsLayout.startPadding.roundToPx() }
+        val cardSpacing = with(density) { 12.dp.roundToPx() }
+
         snapshotFlow {
             if (fastVerticalScrolling || verticalState.isScrollInProgress || routeReturnPendingState.value) {
-                emptyList()
-            } else {
-                val layout = verticalState.layoutInfo
-                val last = layout.visibleItemsInfo.lastOrNull { it.offset < layout.viewportEndOffset }?.index
-                if (last == null) emptyList() else currentRows.drop(last + 1).take(2)
+                return@snapshotFlow emptyList<Pair<IntSize, List<String>>>()
             }
-        }.collectLatest { upcomingRows ->
-            if (upcomingRows.isEmpty()) return@collectLatest
-            delay(150L)
-            for (row in upcomingRows) {
-                val media = row.entries.firstOrNull()?.media ?: continue
-                val landscape = !portrait && row.kind == TvHomeRowKind.CONTINUE_WATCHING
-                val url = if (landscape) media.background ?: media.poster else media.poster ?: media.background
-                val size = with(density) {
+            val layout = verticalState.layoutInfo
+            val visible = layout.visibleItemsInfo.filter {
+                it.offset < layout.viewportEndOffset && it.offset + it.size > layout.viewportStartOffset
+            }
+            val first = visible.firstOrNull()?.index ?: return@snapshotFlow emptyList()
+            val last = visible.last().index
+            if (last >= currentRows.size) return@snapshotFlow emptyList()
+
+            // Warm one screenful on either side of the viewport. A returning row
+            // may open partway across, so use its remembered horizontal position.
+            val next = currentRows.asSequence().drop(last + 1).firstOrNull { it.entries.isNotEmpty() }
+            val previous = (first - 1 downTo 0).asSequence()
+                .map { currentRows[it] }.firstOrNull { it.entries.isNotEmpty() }
+            listOfNotNull(next, previous).map { row ->
+                val posterSize = with(density) {
                     IntSize(
-                        (if (portrait) PosterWidth else row.kind.cardWidth).roundToPx(),
-                        (if (portrait) MODERN_HOME_POSTER_HEIGHT else row.kind.cardHeight).roundToPx(),
+                        (if (portraitCards) PosterWidth else row.kind.cardWidth).roundToPx(),
+                        (if (portraitCards) MODERN_HOME_POSTER_HEIGHT else row.kind.cardHeight).roundToPx(),
                     )
                 }
-                tvPrefetchImage(context, url, size)
+                val cardStride = (posterSize.width + cardSpacing).coerceAtLeast(1)
+                val cardCount = ((layout.viewportSize.width - rowStart) / cardStride + 2).coerceIn(1, 10)
+                val firstCard = (rowListStates[row.key]?.firstVisibleItemIndex
+                    ?: TvHomeFocusMemory.horizontalPositionByRow[row.key]?.firstVisibleItemIndex
+                    ?: 0).coerceIn(0, row.entries.lastIndex)
+                val urls = row.entries.asSequence()
+                    .drop(firstCard)
+                    .take(cardCount)
+                    .mapNotNull { entry ->
+                        when (row.kind) {
+                            TvHomeRowKind.COLLECTIONS -> entry.media.poster
+                            TvHomeRowKind.CONTINUE_WATCHING -> if (portraitCards) {
+                                entry.media.poster ?: entry.media.background
+                            } else {
+                                entry.media.background ?: entry.media.poster
+                            }
+                            TvHomeRowKind.POSTERS -> entry.media.poster ?: entry.media.background
+                        }
+                    }
+                    .distinct()
+                    .toList()
+                posterSize to urls
+            }
+        }.collectLatest { rowsToPrefetch ->
+            // Use the same URL and decode dimensions as the card. The shared
+            // image loader bounds concurrent downloads and reuses cached bitmaps.
+            coroutineScope {
+                rowsToPrefetch.forEach { (posterSize, urls) ->
+                    launch {
+                        urls.forEach { url -> tvPrefetchImage(context, url, posterSize) }
+                    }
+                }
             }
         }
     }
