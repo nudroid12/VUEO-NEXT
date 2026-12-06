@@ -94,6 +94,8 @@ private inline fun traceHome(build: () -> String) {
 
 private val ContinueWatchingWidth = 210.dp
 private val ContinueWatchingHeight = 119.dp
+private val HomeCardFocusInset = 40.dp
+private val LandscapeRowDrop = 20.dp
 private val PosterWidth = 114.dp
 private val ContinueShape = RoundedCornerShape(12.dp)
 private val PosterShape = RoundedCornerShape(12.dp)
@@ -260,8 +262,14 @@ internal fun TvModernHomeRows(
     val suspendVerticalAlignment by rememberUpdatedState(
         !rowsLayout.catalogOnly && (routeReturnPending || fastVerticalScrolling)
     )
-    val verticalBringIntoViewSpec = remember(density, verticalState, rowsLayout.catalogOnly) {
-        val topInset = with(density) { 40.dp.toPx() }
+    val landscapeRowDrop = if (rowsLayout.portraitCards || rowsLayout.catalogOnly) 0.dp else {
+        (rowsLayout.viewportHeight - HomeCardFocusInset - ContinueWatchingHeight - 4.dp)
+            .coerceIn(0.dp, LandscapeRowDrop)
+    }
+    val verticalBringIntoViewSpec = remember(density, verticalState, rowsLayout.catalogOnly, landscapeRowDrop) {
+        val topInset = with(density) { HomeCardFocusInset.toPx() }
+        val landscapeHeightPx = with(density) { ContinueWatchingHeight.roundToPx() }
+        val landscapeDropPx = with(density) { landscapeRowDrop.roundToPx() }
         @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
         object : BringIntoViewSpec {
             override val scrollAnimationSpec = TvCatalogMotion.scrollAnimation()
@@ -270,8 +278,15 @@ internal fun TvModernHomeRows(
                 if ((!rowsLayout.catalogOnly && horizontalFocusRowKey != null) || suspendVerticalAlignment) {
                     return 0f
                 }
-                if (kotlin.math.abs(offset - topInset) < 1f) return 0f
-                val distance = offset - topInset
+                // The reveal request's height identifies the destination card
+                // before the row's focus callbacks have updated the active row.
+                val targetInset = if (kotlin.math.abs(size - landscapeHeightPx) < 1f) {
+                    topInset + landscapeDropPx
+                } else {
+                    topInset
+                }
+                if (kotlin.math.abs(offset - targetInset) < 1f) return 0f
+                val distance = offset - targetInset
                 if (distance < 0f && !verticalState.canScrollBackward) return 0f
                 return distance
             }
@@ -679,6 +694,8 @@ internal fun TvModernHomeRows(
                     }
                 }
                 TvModernHomeRow(
+                    // At the start of the list there's no backward scroll to reveal extra space.
+                    topPadding = if (rowIndex == 0 && row.kind != TvHomeRowKind.POSTERS) landscapeRowDrop else 0.dp,
                     rowVisible = rowVisible,
                     rowsLayout = rowsLayout,
                     row = row,
@@ -757,6 +774,7 @@ internal fun TvModernHomeRows(
 @OptIn(ExperimentalFoundationApi::class, ExperimentalComposeUiApi::class)
 @Composable
 private fun TvModernHomeRow(
+    topPadding: Dp,
     row: TvHomeRow,
     rowVisible: Boolean,
     rowsLayout: HomeRowsLayout,
@@ -999,6 +1017,7 @@ private fun TvModernHomeRow(
     }
 
     Column(
+        modifier = Modifier.padding(top = topPadding),
         verticalArrangement = Arrangement.spacedBy(RowTitleSpacing),
     ) {
         Row(
