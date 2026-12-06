@@ -745,15 +745,20 @@ internal fun PlayerScreen(
         val savedLanguage = globalSelection
             ?.takeIf { it.startsWith(PLAYER_SUBTITLE_LANGUAGE_PREFIX) }
             ?.removePrefix(PLAYER_SUBTITLE_LANGUAGE_PREFIX)
+            ?.takeIf { AutomaticSubtitlePolicy.allowsLanguage(it, mobileRestrictedSubtitleLanguages(settingsStore)) }
         mutableStateOf(
             contentSelection
                 ?.takeUnless { id -> com.vueo.shared.core.player.AutomaticSubtitlePolicy.isAi(null, id) || subtitles.any { com.vueo.shared.core.player.AutomaticSubtitlePolicy.isAi(it) && PlayerTrackPolicy.externalSubtitleSelectionId(it) == id } }
                 ?.takeIf {
                     globalSelection != PLAYER_SUBTITLE_OFF &&
-                        it.startsWith("external:")
+                        it.startsWith("external:") &&
+                            (mobileRestrictedSubtitleLanguages(settingsStore).isEmpty() || subtitles.any { track ->
+                                PlayerTrackPolicy.externalSubtitleSelectionId(track) == it &&
+                                    AutomaticSubtitlePolicy.allowsLanguage(track.language, mobileRestrictedSubtitleLanguages(settingsStore))
+                            })
                 }
                 ?: if (
-                    contentSelection == null &&
+                    (contentSelection == null || mobileRestrictedSubtitleLanguages(settingsStore).isNotEmpty()) &&
                     globalSelection != PLAYER_SUBTITLE_OFF &&
                     savedLanguage != null
                 ) {
@@ -1299,14 +1304,19 @@ internal fun PlayerScreen(
                 val savedLanguage = globalSelection
                     ?.takeIf { it.startsWith(PLAYER_SUBTITLE_LANGUAGE_PREFIX) }
                     ?.removePrefix(PLAYER_SUBTITLE_LANGUAGE_PREFIX)
+                    ?.takeIf { AutomaticSubtitlePolicy.allowsLanguage(it, mobileRestrictedSubtitleLanguages(settingsStore)) }
                 pendingSubtitleSelectionId = contentSelection
                     ?.takeUnless { id -> com.vueo.shared.core.player.AutomaticSubtitlePolicy.isAi(null, id) || subtitles.any { com.vueo.shared.core.player.AutomaticSubtitlePolicy.isAi(it) && PlayerTrackPolicy.externalSubtitleSelectionId(it) == id } }
                     ?.takeIf {
                         globalSelection != PLAYER_SUBTITLE_OFF &&
-                            it.startsWith("external:")
+                            it.startsWith("external:") &&
+                                (mobileRestrictedSubtitleLanguages(settingsStore).isEmpty() || subtitles.any { track ->
+                                    PlayerTrackPolicy.externalSubtitleSelectionId(track) == it &&
+                                        AutomaticSubtitlePolicy.allowsLanguage(track.language, mobileRestrictedSubtitleLanguages(settingsStore))
+                                })
                     }
                     ?: if (
-                        contentSelection == null &&
+                        (contentSelection == null || mobileRestrictedSubtitleLanguages(settingsStore).isNotEmpty()) &&
                         globalSelection != PLAYER_SUBTITLE_OFF &&
                         savedLanguage != null
                     ) {
@@ -1699,6 +1709,7 @@ internal fun PlayerScreen(
                 ?.removePrefix(
                     PLAYER_SUBTITLE_LANGUAGE_PREFIX
                 )
+                ?.takeIf { AutomaticSubtitlePolicy.allowsLanguage(it, mobileRestrictedSubtitleLanguages(settingsStore)) }
             val savedTrack = if (savedLanguage == null && (subtitlesDisabled || !settingsStore.autoSelectPreferredSubtitle())) null else com.vueo.shared.core.player.AutomaticSubtitlePolicy.choose(
                 textTracks.sortedBy { if (it.externalSubtitle?.providerId == settingsStore.lastSubtitleProviderId()) 0 else 1 }, listOf(savedLanguage, settingsStore.preferredSubtitleLanguage().languageCode, settingsStore.secondarySubtitleLanguage().languageCode),
                 { it.language }, { choice -> choice.externalSubtitle?.let { !com.vueo.shared.core.player.AutomaticSubtitlePolicy.isAi(it) }
@@ -1833,6 +1844,15 @@ internal fun PlayerScreen(
                     selectedSubtitleIsExternal =
                         savedTrack.selectionId
                             .startsWith("external:")
+                }
+
+                refreshedTextTracks.any {
+                    it.selected && !AutomaticSubtitlePolicy.allowsLanguage(it.language, mobileRestrictedSubtitleLanguages(settingsStore))
+                } -> {
+                    subtitlePreferenceRestored = true
+                    clearTrackOverride(player, C.TRACK_TYPE_TEXT, disable = true)
+                    pendingSubtitleSelectionId = null
+                    requestedSubtitleSelectionId = null
                 }
 
                 savedSelection == null -> {

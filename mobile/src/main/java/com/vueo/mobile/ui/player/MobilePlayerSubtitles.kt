@@ -1,5 +1,6 @@
 package com.vueo.mobile.ui
 
+import com.vueo.shared.core.player.AutomaticSubtitlePolicy
 import android.os.Build
 import android.view.View
 import android.view.WindowInsets
@@ -118,14 +119,7 @@ internal fun PlayerSubtitleWorkspace(
     onOpenStyle: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val preferredFilterCodes = listOfNotNull(
-        visibilityPreferredLanguageCode
-            ?.let(::canonicalSubtitleLanguage)
-            ?.takeUnless { it == "und" },
-        secondaryLanguageCode
-            ?.let(::canonicalSubtitleLanguage)
-            ?.takeUnless { it == "und" },
-    ).distinct()
+    val preferredFilterCodes = AutomaticSubtitlePolicy.preferredCodes(visibilityPreferredLanguageCode, secondaryLanguageCode)
     val preferredFilterActive = preferredLanguageOnly && preferredFilterCodes.isNotEmpty()
     val filteredTracks = remember(
         tracks,
@@ -134,7 +128,7 @@ internal fun PlayerSubtitleWorkspace(
     ) {
         if (preferredFilterActive) {
             tracks.filter {
-                canonicalSubtitleLanguage(it.language) in preferredFilterCodes
+                AutomaticSubtitlePolicy.allowsLanguage(it.language, preferredFilterCodes)
             }
         } else {
             tracks

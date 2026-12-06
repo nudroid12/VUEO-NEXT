@@ -385,8 +385,22 @@ fun TvPlayerScreen(
             )
         )
     }
+    fun restrictedSubtitleLanguages(): Set<String> =
+        if (settings.subtitleVisibility() == com.vueo.shared.core.storage.SubtitleVisibility.PREFERRED_ONLY) {
+            AutomaticSubtitlePolicy.preferredCodes(
+                settings.preferredSubtitleLanguage().languageCode,
+                settings.secondarySubtitleLanguage().languageCode,
+            )
+        } else emptySet()
+
+    fun rememberedSubtitleLanguage(): String? =
+        settings.lastSubtitleSelection()
+            ?.takeIf { it.startsWith(TV_SUBTITLE_LANGUAGE_PREFIX) }
+            ?.removePrefix(TV_SUBTITLE_LANGUAGE_PREFIX)
+            ?.takeIf { AutomaticSubtitlePolicy.allowsLanguage(it, restrictedSubtitleLanguages()) }
+
     fun rememberedExternalSubtitle(): String? {
-        val savedLanguage = settings.lastSubtitleSelection()?.takeIf { it.startsWith(TV_SUBTITLE_LANGUAGE_PREFIX) }?.removePrefix(TV_SUBTITLE_LANGUAGE_PREFIX)
+        val savedLanguage = rememberedSubtitleLanguage()
         if (settings.lastSubtitleSelection() == TV_SUBTITLE_OFF || (savedLanguage == null && (!settings.subtitlesOnByDefault() || !settings.autoSelectPreferredSubtitle()))) return null
         return com.vueo.shared.core.player.AutomaticSubtitlePolicy.choose(liveSubtitles,
             listOf(savedLanguage, settings.preferredSubtitleLanguage().languageCode, settings.secondarySubtitleLanguage().languageCode),
@@ -860,9 +874,7 @@ fun TvPlayerScreen(
         textTracks = emptyList()
         audioTracks = emptyList()
 
-        val primaryLanguage = settings.lastSubtitleSelection()
-            ?.takeIf { it.startsWith(TV_SUBTITLE_LANGUAGE_PREFIX) }
-            ?.removePrefix(TV_SUBTITLE_LANGUAGE_PREFIX)
+        val primaryLanguage = rememberedSubtitleLanguage()
             ?: settings.preferredSubtitleLanguage().languageCode
         val secondaryLanguage = settings.secondarySubtitleLanguage().languageCode
         val languages = listOfNotNull(primaryLanguage, secondaryLanguage).distinct()
@@ -935,9 +947,7 @@ fun TvPlayerScreen(
             currentPositionMs = player.currentPosition,
             lastKnownPositionMs = positionMs,
         )
-        val primaryLanguage = settings.lastSubtitleSelection()
-            ?.takeIf { it.startsWith(TV_SUBTITLE_LANGUAGE_PREFIX) }
-            ?.removePrefix(TV_SUBTITLE_LANGUAGE_PREFIX)
+        val primaryLanguage = rememberedSubtitleLanguage()
             ?: settings.preferredSubtitleLanguage().languageCode
         val secondaryLanguage = settings.secondarySubtitleLanguage().languageCode
         val languages = listOfNotNull(primaryLanguage, secondaryLanguage).distinct()
@@ -1469,9 +1479,7 @@ fun TvPlayerScreen(
             if (tracksBelongToActiveSource && !manualSubtitleChoice && !subtitlePreferenceRestored && subtitlePreparationJob?.isActive != true && currentTextTracks.isNotEmpty()) {
                 val globalSelection = settings.lastSubtitleSelection()
                 val savedSelection = globalSelection
-                val savedLanguage = globalSelection
-                    ?.takeIf { it.startsWith(TV_SUBTITLE_LANGUAGE_PREFIX) }
-                    ?.removePrefix(TV_SUBTITLE_LANGUAGE_PREFIX)
+                val savedLanguage = rememberedSubtitleLanguage()
                 val savedTrack = if (savedLanguage == null && (subtitlesDisabled || !settings.autoSelectPreferredSubtitle())) null else com.vueo.shared.core.player.AutomaticSubtitlePolicy.choose(currentTextTracks,
                     listOf(savedLanguage, settings.preferredSubtitleLanguage().languageCode, settings.secondarySubtitleLanguage().languageCode),
                     { it.language }, { choice -> choice.externalSubtitle?.let { !com.vueo.shared.core.player.AutomaticSubtitlePolicy.isAi(it) }
@@ -1579,6 +1587,14 @@ fun TvPlayerScreen(
                         tvApplyTrackChoice(player, C.TRACK_TYPE_TEXT, savedTrack)
                         subtitlesDisabled = false
                     }
+                    currentTextTracks.any {
+                        it.selected && !AutomaticSubtitlePolicy.allowsLanguage(it.language, restrictedSubtitleLanguages())
+                    } -> {
+                        tvClearTrackOverride(player, C.TRACK_TYPE_TEXT, disable = true)
+                        pendingSubtitleSelectionId = null
+                        requestedSubtitleSelectionId = null
+                    }
+
                     savedSelection == null -> {
                         subtitlesDisabled = !settings.subtitlesOnByDefault()
                     }

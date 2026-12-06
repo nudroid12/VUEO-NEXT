@@ -14,6 +14,12 @@ object AutomaticSubtitlePolicy {
     fun isAi(track: SubtitleTrack): Boolean =
         track.providerId == SmartSubsPlaybackBridge.PROVIDER_ID || isAi(track.name, track.id)
 
+    fun preferredCodes(primary: String?, secondary: String?): Set<String> =
+        listOf(primary, secondary).mapNotNull { LanguagePolicy.canonicalCode(it)?.takeUnless { code -> code == "und" } }.toSet()
+
+    fun allowsLanguage(language: String?, restrictedCodes: Set<String>): Boolean =
+        restrictedCodes.isEmpty() || LanguagePolicy.canonicalCode(language) in restrictedCodes
+
     fun <T> choose(tracks: List<T>, languages: List<String?>, languageOf: (T) -> String?, eligible: (T) -> Boolean): T? {
         val candidates = tracks.filter(eligible)
         languages.mapNotNull { LanguagePolicy.canonicalCode(it)?.takeUnless { code -> code == "und" } }.distinct().forEach { language ->

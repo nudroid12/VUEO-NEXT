@@ -544,6 +544,14 @@ internal const val PLAYER_SUBTITLE_LANGUAGE_PREFIX =
 internal const val PLAYER_AUDIO_AUTO =
     PlayerTrackPolicy.AUDIO_AUTO
 
+internal fun mobileRestrictedSubtitleLanguages(settingsStore: SettingsStore): Set<String> =
+    if (settingsStore.subtitleVisibility() == com.vueo.shared.core.storage.SubtitleVisibility.PREFERRED_ONLY) {
+        com.vueo.shared.core.player.AutomaticSubtitlePolicy.preferredCodes(
+            settingsStore.preferredSubtitleLanguage().languageCode,
+            settingsStore.secondarySubtitleLanguage().languageCode,
+        )
+    } else emptySet()
+
 internal fun playerPreferredSubtitleLanguageCode(
     settingsStore: SettingsStore,
 ): String? {
@@ -557,6 +565,9 @@ internal fun playerPreferredSubtitleLanguageCode(
         ?.removePrefix(
             PLAYER_SUBTITLE_LANGUAGE_PREFIX
         )
+        ?.takeIf {
+            com.vueo.shared.core.player.AutomaticSubtitlePolicy.allowsLanguage(it, mobileRestrictedSubtitleLanguages(settingsStore))
+        }
         ?: settingsStore
             .preferredSubtitleLanguage()
             .languageCode

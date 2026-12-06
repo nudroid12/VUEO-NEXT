@@ -1,5 +1,6 @@
 package com.vueo.tv.player
 
+import com.vueo.shared.core.player.AutomaticSubtitlePolicy
 import com.vueo.tv.ui.motion.revealFocusItem
 import com.vueo.tv.ui.motion.*
 import android.view.KeyEvent
@@ -94,25 +95,17 @@ internal fun VueoPlayerSubtitleWorkspace(
     onSubtitleDelayChange: (Int) -> Unit,
     onStyleChange: ((TvPlayerSubtitleStyleState) -> TvPlayerSubtitleStyleState) -> Unit,
 ) {
-    val preferredFilterCodes = listOfNotNull(
-        preferredLanguageCode
-            ?.let(::tvCanonicalLanguage)
-            ?.takeUnless { it == "und" },
-        secondaryLanguageCode
-            ?.let(::tvCanonicalLanguage)
-            ?.takeUnless { it == "und" },
-    ).distinct()
+    val preferredFilterCodes = AutomaticSubtitlePolicy.preferredCodes(preferredLanguageCode, secondaryLanguageCode)
     val preferredFilterActive = preferredLanguageOnly && preferredFilterCodes.isNotEmpty()
     val uiSelectionId = requestedSelectionId ?: pendingSelectionId
     val selectedTrack = tracks.firstOrNull {
         it.selectionId == uiSelectionId
     } ?: tracks.firstOrNull { it.selected }
     val selectedLanguageCode = selectedTrack?.language?.let(::tvCanonicalLanguage)
-    val filteredTracks = remember(tracks, preferredFilterCodes, preferredFilterActive, selectedLanguageCode, subtitlesDisabled) {
+    val filteredTracks = remember(tracks, preferredFilterCodes, preferredFilterActive) {
         if (preferredFilterActive) {
             tracks.filter {
-                tvCanonicalLanguage(it.language) in preferredFilterCodes ||
-                    (!subtitlesDisabled && tvCanonicalLanguage(it.language) == selectedLanguageCode)
+                AutomaticSubtitlePolicy.allowsLanguage(it.language, preferredFilterCodes)
             }
         } else {
             tracks
