@@ -775,6 +775,7 @@ private fun LibraryPosterCard(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+        Spacer(Modifier.height(3.dp))
         Text(
             text = historyCaption ?: listOfNotNull(
                 media.releaseInfo,
