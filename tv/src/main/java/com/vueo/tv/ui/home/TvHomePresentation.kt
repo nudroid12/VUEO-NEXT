@@ -213,7 +213,9 @@ internal fun TvHomePresentation(
             portraitContentHeight + 4.dp,
         ).coerceAtMost(screenHeight * .52f)
 
-        val heroHeight = (screenHeight - rowsViewportHeight + 38.dp).coerceAtMost(screenHeight)
+        val heroArtworkExtension = screenHeight * .03f
+        val heroHeight = (screenHeight - rowsViewportHeight + 38.dp + heroArtworkExtension)
+            .coerceAtMost(screenHeight)
 
         // Keep the enlarged logo under the top navigation on compact displays,
         // with enough room below it for the metadata and three synopsis lines.

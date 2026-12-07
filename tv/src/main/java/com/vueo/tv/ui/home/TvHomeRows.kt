@@ -65,6 +65,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -95,7 +96,7 @@ private inline fun traceHome(build: () -> String) {
 private val ContinueWatchingWidth = 210.dp
 private val ContinueWatchingHeight = 119.dp
 private val HomeCardFocusInset = 40.dp
-private val LandscapeRowDrop = 20.dp
+private val LandscapeRowBottomGap = 10.dp
 private val PosterWidth = 114.dp
 private val ContinueShape = RoundedCornerShape(12.dp)
 private val PosterShape = RoundedCornerShape(12.dp)
@@ -262,14 +263,11 @@ internal fun TvModernHomeRows(
     val suspendVerticalAlignment by rememberUpdatedState(
         !rowsLayout.catalogOnly && (routeReturnPending || fastVerticalScrolling)
     )
-    val landscapeRowDrop = if (rowsLayout.portraitCards || rowsLayout.catalogOnly) 0.dp else {
-        (rowsLayout.viewportHeight - HomeCardFocusInset - ContinueWatchingHeight - 4.dp)
-            .coerceIn(0.dp, LandscapeRowDrop)
-    }
-    val verticalBringIntoViewSpec = remember(density, verticalState, rowsLayout.catalogOnly, landscapeRowDrop) {
+    val alignLandscapeAtBottom = !rowsLayout.portraitCards && !rowsLayout.catalogOnly
+    val verticalBringIntoViewSpec = remember(density, verticalState, rowsLayout.catalogOnly, alignLandscapeAtBottom) {
         val topInset = with(density) { HomeCardFocusInset.toPx() }
         val landscapeHeightPx = with(density) { ContinueWatchingHeight.roundToPx() }
-        val landscapeDropPx = with(density) { landscapeRowDrop.roundToPx() }
+        val landscapeBottomGapPx = with(density) { LandscapeRowBottomGap.roundToPx() }
         @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
         object : BringIntoViewSpec {
             override val scrollAnimationSpec = TvCatalogMotion.scrollAnimation()
@@ -280,8 +278,8 @@ internal fun TvModernHomeRows(
                 }
                 // The reveal request's height identifies the destination card
                 // before the row's focus callbacks have updated the active row.
-                val targetInset = if (kotlin.math.abs(size - landscapeHeightPx) < 1f) {
-                    topInset + landscapeDropPx
+                val targetInset = if (alignLandscapeAtBottom && kotlin.math.abs(size - landscapeHeightPx) < 1f) {
+                    (containerSize - size - landscapeBottomGapPx).coerceAtLeast(0f)
                 } else {
                     topInset
                 }
@@ -695,7 +693,8 @@ internal fun TvModernHomeRows(
                 }
                 TvModernHomeRow(
                     // At the start of the list there's no backward scroll to reveal extra space.
-                    topPadding = if (rowIndex == 0 && row.kind != TvHomeRowKind.POSTERS) landscapeRowDrop else 0.dp,
+                    alignFirstLandscapeAtBottom = alignLandscapeAtBottom &&
+                        rowIndex == 0 && row.kind != TvHomeRowKind.POSTERS,
                     rowVisible = rowVisible,
                     rowsLayout = rowsLayout,
                     row = row,
@@ -774,7 +773,7 @@ internal fun TvModernHomeRows(
 @OptIn(ExperimentalFoundationApi::class, ExperimentalComposeUiApi::class)
 @Composable
 private fun TvModernHomeRow(
-    topPadding: Dp,
+    alignFirstLandscapeAtBottom: Boolean,
     row: TvHomeRow,
     rowVisible: Boolean,
     rowsLayout: HomeRowsLayout,
@@ -1016,8 +1015,20 @@ private fun TvModernHomeRow(
         onFocusTargetConsumed(target.token, false)
     }
 
+    val rowModifier = if (alignFirstLandscapeAtBottom) {
+        Modifier.layout { measurable, constraints ->
+            val rowContent = measurable.measure(constraints)
+            val availableHeight = (rowsLayout.viewportHeight - LandscapeRowBottomGap).roundToPx()
+            val topPadding = (availableHeight - rowContent.height).coerceAtLeast(0)
+            layout(rowContent.width, rowContent.height + topPadding) {
+                rowContent.placeRelative(0, topPadding)
+            }
+        }
+    } else {
+        Modifier
+    }
     Column(
-        modifier = Modifier.padding(top = topPadding),
+        modifier = rowModifier,
         verticalArrangement = Arrangement.spacedBy(RowTitleSpacing),
     ) {
         Row(
