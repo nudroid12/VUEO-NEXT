@@ -770,12 +770,11 @@ private fun LibraryPosterCard(
             text = media.name,
             color = TvDesign.White,
             fontSize = 12.sp,
+            lineHeight = 16.sp,
             fontWeight = FontWeight.SemiBold,
-            minLines = 2,
-            maxLines = 2,
+            maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        Spacer(Modifier.height(2.dp))
         Text(
             text = historyCaption ?: listOfNotNull(
                 media.releaseInfo,
@@ -783,6 +782,7 @@ private fun LibraryPosterCard(
             ).joinToString(" • "),
             color = TvDesign.Muted,
             fontSize = 9.sp,
+            lineHeight = 12.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )

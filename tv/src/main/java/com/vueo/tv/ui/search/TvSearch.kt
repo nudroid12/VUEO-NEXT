@@ -1373,12 +1373,11 @@ private fun TvSearchPosterTile(
             text = item.name,
             color = TvDesign.White,
             fontSize = 13.sp,
+            lineHeight = 16.sp,
             fontWeight = FontWeight.SemiBold,
-            minLines = 2,
-            maxLines = 2,
+            maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        Spacer(Modifier.height(2.dp))
         Text(
             text = listOfNotNull(
                 SearchPolicy.releaseYear(item).takeIf { it > 0 }?.toString()
@@ -1388,6 +1387,7 @@ private fun TvSearchPosterTile(
             ).joinToString(" • "),
             color = TvDesign.Muted,
             fontSize = 9.sp,
+            lineHeight = 12.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
