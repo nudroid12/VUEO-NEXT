@@ -765,7 +765,7 @@ private fun LibraryPosterCard(
             contentScale = ContentScale.Crop,
         )
 
-        Spacer(Modifier.height(7.dp))
+        Spacer(Modifier.height(9.dp))
         Text(
             text = media.name,
             color = TvDesign.White,

@@ -1368,7 +1368,7 @@ private fun TvSearchPosterTile(
                 ),
             contentScale = ContentScale.Crop,
         )
-        Spacer(Modifier.height(5.dp))
+        Spacer(Modifier.height(7.dp))
         Text(
             text = item.name,
             color = TvDesign.White,
