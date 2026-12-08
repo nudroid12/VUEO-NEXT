@@ -40,6 +40,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.vueo.shared.core.storage.PlayerContentAdvisory
 import com.vueo.shared.core.storage.PlayerVideoFit
 import com.vueo.tv.ui.TvDesign
 
@@ -52,13 +53,13 @@ internal fun VueoPlayerMoreWorkspace(
     videoFit: PlayerVideoFit,
     autoPlayNextEpisode: Boolean,
     skipSegmentsEnabled: Boolean,
-    contentWarningsEnabled: Boolean,
+    contentAdvisory: PlayerContentAdvisory,
     onInteraction: () -> Unit,
     onPlaybackSpeedChange: (Float) -> Unit,
     onVideoFitChange: (PlayerVideoFit) -> Unit,
     onAutoPlayNextEpisodeChange: (Boolean) -> Unit,
     onSkipSegmentsChange: (Boolean) -> Unit,
-    onContentWarningsChange: (Boolean) -> Unit,
+    onContentAdvisoryChange: (PlayerContentAdvisory) -> Unit,
     onReset: () -> Unit,
 ) {
     val speedRequester = remember { FocusRequester() }
@@ -179,15 +180,19 @@ internal fun VueoPlayerMoreWorkspace(
                             leftRequester = fitRequester,
                             onInteraction = onInteraction,
                         ) { onSkipSegmentsChange(!skipSegmentsEnabled) }
-                        VueoMoreToggleRow(
-                            label = "Content warnings",
-                            checked = contentWarningsEnabled,
+                        VueoMoreCycleRow(
+                            label = "Content advisory",
+                            value = contentAdvisory.label,
                             requester = warningRequester,
                             upRequester = skipRequester,
                             downRequester = resetRequester,
                             leftRequester = fitRequester,
+                            rightRequester = FocusRequester.Cancel,
                             onInteraction = onInteraction,
-                        ) { onContentWarningsChange(!contentWarningsEnabled) }
+                        ) {
+                            val modes = PlayerContentAdvisory.entries
+                            onContentAdvisoryChange(modes[(contentAdvisory.ordinal + 1) % modes.size])
+                        }
                         Spacer(Modifier.weight(1f))
                         VueoMoreResetButton(
                             requester = resetRequester,

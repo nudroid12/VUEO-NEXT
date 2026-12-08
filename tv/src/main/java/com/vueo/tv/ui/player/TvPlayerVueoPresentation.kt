@@ -293,7 +293,8 @@ internal fun VueoPlayerPresentation(
             }
         }
 
-        playbackError?.let { message ->
+        val errorSourcesRequester = remember { FocusRequester() }
+        playbackError?.takeIf { activePanel == TvPlayerPanel.NONE }?.let { message ->
             Column(
                 modifier = Modifier.align(Alignment.Center)
                     .background(Color.Black.copy(alpha = .86f), androidx.compose.foundation.shape.RoundedCornerShape(10.dp))
@@ -305,8 +306,15 @@ internal fun VueoPlayerPresentation(
                 VueoPlayerPromptButton(
                     text = "Retry", requester = errorRequester,
                     upRequester = FocusRequester.Cancel,
-                    downRequester = progressRequester,
+                    downRequester = errorSourcesRequester,
                     onInteraction = onInteraction, onClick = onRetryPlayback,
+                )
+                VueoPlayerPromptButton(
+                    text = "Sources", requester = errorSourcesRequester,
+                    upRequester = errorRequester,
+                    downRequester = progressRequester,
+                    onInteraction = onInteraction,
+                    onClick = { onOpenPanel(TvPlayerPanel.SOURCES) },
                 )
             }
         }

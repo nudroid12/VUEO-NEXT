@@ -115,6 +115,7 @@ import com.vueo.shared.core.source.SOURCE_REBUFFER_TIMEOUT_MS
 import com.vueo.shared.core.source.SOURCE_STARTUP_TIMEOUT_MS
 import com.vueo.shared.core.source.SourceRecoverySession
 import com.vueo.shared.core.source.SourceSelector
+import com.vueo.shared.core.storage.PlayerContentAdvisory
 import com.vueo.shared.core.storage.PlayerVideoFit
 import com.vueo.shared.core.storage.SubtitleVisibility
 import com.vueo.tv.core.TvRuntime
@@ -486,8 +487,6 @@ fun TvPlayerScreen(
     var resolvedImdbId by remember(mediaKey) { mutableStateOf<String?>(null) }
     var imdbLookupComplete by remember(mediaKey) { mutableStateOf(false) }
     var skipSegments by remember(mediaKey) { mutableStateOf<List<PlayerSkipSegment>>(emptyList()) }
-    val warningCertification = ContentWarningRepository.detailCertification(media)
-        ?: ContentWarningRepository.tvCertification(media)
     var contentWarnings by remember(mediaKey) { mutableStateOf<List<ContentWarning>?>(null) }
     var warningVisible by remember(mediaKey, playerSessionId) { mutableStateOf(false) }
     var warningShown by remember(mediaKey, playerSessionId) { mutableStateOf(false) }
@@ -518,7 +517,10 @@ fun TvPlayerScreen(
     var videoFit by remember(bundle.videoId) { mutableStateOf(settings.playerVideoFit()) }
     var autoPlayNextEpisode by remember { mutableStateOf(settings.autoPlayNextEpisodeEnabled()) }
     var skipSegmentsEnabled by remember(mediaKey) { mutableStateOf(settings.skipSegmentsEnabled()) }
-    var contentWarningsEnabled by remember(mediaKey) { mutableStateOf(settings.contentWarningsEnabled()) }
+    var contentAdvisory by remember(settings, mediaKey) { mutableStateOf(settings.playerContentAdvisory()) }
+    val warningCertification = if (contentAdvisory.showAgeRating) {
+        ContentWarningRepository.detailCertification(media) ?: ContentWarningRepository.tvCertification(media)
+    } else null
     var resumeAfterLifecyclePause by remember(playerSessionId) { mutableStateOf(false) }
     var pendingSeekPositionMs by remember(bundle.videoId) { mutableStateOf<Long?>(null) }
     // Display seek targets directly until the existing seek anchor settles.
@@ -1374,9 +1376,9 @@ fun TvPlayerScreen(
         }
     }
 
-    LaunchedEffect(mediaKey, resolvedImdbId, imdbLookupComplete, contentWarningsEnabled) {
+    LaunchedEffect(mediaKey, resolvedImdbId, imdbLookupComplete, contentAdvisory.showWarnings) {
         contentWarnings = null
-        if (!contentWarningsEnabled || !imdbLookupComplete) return@LaunchedEffect
+        if (!contentAdvisory.showWarnings || !imdbLookupComplete) return@LaunchedEffect
         contentWarnings = resolvedImdbId?.let { ContentWarningRepository.get(it) }.orEmpty()
     }
 
@@ -1384,20 +1386,21 @@ fun TvPlayerScreen(
         hasRenderedFirstFrame,
         contentWarnings,
         warningCertification,
-        contentWarningsEnabled,
+        contentAdvisory,
         playing,
         warningPendingAfterBackdrop,
         pauseBackdropVisible,
         playerSessionId,
     ) {
-        if (!contentWarningsEnabled) {
+        if (contentAdvisory == PlayerContentAdvisory.OFF) {
             warningPendingAfterBackdrop = false
             warningVisible = false
             return@LaunchedEffect
         }
 
-        // Wait for the advisory lookup before deciding whether to show the age rating.
-        val warnings = contentWarnings ?: return@LaunchedEffect
+        val warnings = if (contentAdvisory.showWarnings) {
+            contentWarnings ?: return@LaunchedEffect
+        } else emptyList()
         val resumedAfterBackdrop = warningPendingAfterBackdrop && playing && player.isPlaying
         if (!hasRenderedFirstFrame || pauseBackdropVisible ||
             (warningPendingAfterBackdrop && !resumedAfterBackdrop)
@@ -1690,11 +1693,7 @@ fun TvPlayerScreen(
         val error = playbackError ?: return@LaunchedEffect
         latestEpisodePlaybackFailed.value.invoke(error)
         if (episodeSwitching) return@LaunchedEffect
-        if (!hasOpenedSource && onSourceOpenFailed != null) {
-            onSourceOpenFailed()
-            exitPlayer()
-            return@LaunchedEffect
-        }
+        if (!hasOpenedSource) onSourceOpenFailed?.invoke()
         controlsVisible = true
         controlFocusHandoffPending = true
         val restored = requestFocusNow(errorRequester) || requestFocusNow(progressRequester)
@@ -2220,7 +2219,7 @@ fun TvPlayerScreen(
             nextEpisode = nextEpisode,
             activeSkip = activeSkip.takeUnless { pauseBackdropVisible },
             nextCountdown = nextCountdown,
-            contentWarnings = contentWarnings.orEmpty(),
+            contentWarnings = if (contentAdvisory.showWarnings) contentWarnings.orEmpty() else emptyList(),
             warningCertification = warningCertification,
             warningVisible = warningVisible,
             onWarningComplete = { warningVisible = false },
@@ -2696,7 +2695,7 @@ fun TvPlayerScreen(
                 videoFit = videoFit,
                 autoPlayNextEpisode = autoPlayNextEpisode,
                 skipSegmentsEnabled = skipSegmentsEnabled,
-                contentWarningsEnabled = contentWarningsEnabled,
+                contentAdvisory = contentAdvisory,
                 onInteraction = ::noteInteraction,
                 onPlaybackSpeedChange = { speed ->
                     playbackSpeed = speed
@@ -2718,10 +2717,10 @@ fun TvPlayerScreen(
                     settings.setSkipSegmentsEnabled(enabled)
                     noteInteraction()
                 },
-                onContentWarningsChange = { enabled ->
-                    contentWarningsEnabled = enabled
-                    settings.setContentWarningsEnabled(enabled)
-                    if (!enabled) warningVisible = false
+                onContentAdvisoryChange = { mode ->
+                    contentAdvisory = mode
+                    settings.setPlayerContentAdvisory(mode)
+                    if (mode == PlayerContentAdvisory.OFF) warningVisible = false
                     noteInteraction()
                 },
                 onReset = {
@@ -2735,8 +2734,8 @@ fun TvPlayerScreen(
                     autoNextCancelled = false
                     skipSegmentsEnabled = true
                     settings.setSkipSegmentsEnabled(true)
-                    contentWarningsEnabled = true
-                    settings.setContentWarningsEnabled(true)
+                    contentAdvisory = PlayerContentAdvisory.BOTH
+                    settings.setPlayerContentAdvisory(contentAdvisory)
                     noteInteraction()
                 },
             )

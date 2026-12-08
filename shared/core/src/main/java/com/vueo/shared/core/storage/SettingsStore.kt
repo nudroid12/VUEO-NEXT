@@ -38,6 +38,17 @@ enum class PreferredQuality(
     ),
 }
 
+enum class PlayerContentAdvisory(
+    val label: String,
+    val showWarnings: Boolean,
+    val showAgeRating: Boolean,
+) {
+    BOTH("Both", true, true),
+    WARNINGS_ONLY("Warnings only", true, false),
+    AGE_RATING_ONLY("Age rating only", false, true),
+    OFF("Off", false, false),
+}
+
 enum class PlayerVideoFit(
     val label: String,
 ) {
@@ -605,10 +616,24 @@ class SettingsStore(
             true,
         )
 
+    fun playerContentAdvisory(): PlayerContentAdvisory {
+        val saved = prefs.getString(profileKey(KEY_PLAYER_CONTENT_ADVISORY), null)
+        return PlayerContentAdvisory.entries.firstOrNull { it.name == saved }
+            ?: if (contentWarningsEnabled()) PlayerContentAdvisory.BOTH else PlayerContentAdvisory.OFF
+    }
+
+    fun setPlayerContentAdvisory(mode: PlayerContentAdvisory) {
+        prefs.edit()
+            .putString(profileKey(KEY_PLAYER_CONTENT_ADVISORY), mode.name)
+            .putBoolean(profileKey(KEY_CONTENT_WARNINGS), mode != PlayerContentAdvisory.OFF)
+            .apply()
+    }
+
     fun setContentWarningsEnabled(
         enabled: Boolean,
     ) {
         prefs.edit()
+            .remove(profileKey(KEY_PLAYER_CONTENT_ADVISORY))
             .putBoolean(
                 profileKey(KEY_CONTENT_WARNINGS),
                 enabled,
@@ -1185,6 +1210,7 @@ class SettingsStore(
             "subtitle_bottom_padding_percent"
 
 
+        private const val KEY_PLAYER_CONTENT_ADVISORY = "player_content_advisory"
         private const val KEY_CONTENT_WARNINGS =
             "content_warnings"
 
