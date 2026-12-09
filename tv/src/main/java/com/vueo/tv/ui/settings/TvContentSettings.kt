@@ -211,6 +211,7 @@ internal fun TvAddonSettings(
     var managementMessage by remember { mutableStateOf<String?>(null) }
     var refreshMessage by remember { mutableStateOf<String?>(null) }
     val addonMessages = remember { mutableStateMapOf<String, String>() }
+    val disabledInPlace = remember { mutableSetOf<String>() }
     var refreshingAddons by remember { mutableStateOf(false) }
     val manifests = remember(revision) { runtime.content.manifestUrls() }
     val installedAddons = remember(revision) { runtime.engine.stremioAddons() }
@@ -282,7 +283,6 @@ internal fun TvAddonSettings(
         addonCategory(addonByManifest[url.trim()]?.descriptor) == selectedCategory
     }
     val categoryOrders = remember { mutableStateMapOf<String, List<String>>() }
-    val disabledInPlace = remember { mutableSetOf<String>() }
     val displayedOrder = categoryOrders[selectedCategory] ?: categoryManifests.sortedWith(
             compareBy<String> { !runtime.content.isAddonEnabled(it) }
                 .thenBy { addonByManifest[it.trim()]?.descriptor?.name?.lowercase() ?: it.lowercase() }
