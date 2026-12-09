@@ -368,13 +368,15 @@ internal fun TvAddonSettings(
                     value = if (enabled) "On" else "Off",
                     switchChecked = enabled,
                     onActivate = {
+                        val category = selectedCategory
                         scope.launch {
                             val turnOn = !runtime.content.isAddonEnabled(url)
                             runtime.setAddonEnabled(url, turnOn)
                             if (turnOn) {
-                                val remaining = categoryOrder.filterNot { it == url }
+                                val remaining = (categoryOrders[category] ?: categoryOrder)
+                                    .filterNot { it == url }
                                 val index = remaining.indexOfLast { runtime.content.isAddonEnabled(it) } + 1
-                                displayedOrder = remaining.toMutableList().apply { add(index, url) }
+                                categoryOrders[category] = remaining.toMutableList().apply { add(index, url) }
                             }
                             revision++
                             onDataChanged()
