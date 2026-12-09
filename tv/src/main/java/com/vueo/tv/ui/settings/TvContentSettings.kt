@@ -265,6 +265,7 @@ internal fun TvAddonSettings(
                 removeUrl = null
                 scope.launch {
                     runtime.removeAddon(url)
+                    disabledInPlace.remove(url)
                     addonMessages.remove(url.trim())
                     managementMessage = "Addon removed."
                     revision++
@@ -281,6 +282,7 @@ internal fun TvAddonSettings(
         addonCategory(addonByManifest[url.trim()]?.descriptor) == selectedCategory
     }
     val categoryOrders = remember { mutableStateMapOf<String, List<String>>() }
+    val disabledInPlace = remember { mutableSetOf<String>() }
     val displayedOrder = categoryOrders[selectedCategory] ?: categoryManifests.sortedWith(
             compareBy<String> { !runtime.content.isAddonEnabled(it) }
                 .thenBy { addonByManifest[it.trim()]?.descriptor?.name?.lowercase() ?: it.lowercase() }
@@ -372,7 +374,9 @@ internal fun TvAddonSettings(
                         scope.launch {
                             val turnOn = !runtime.content.isAddonEnabled(url)
                             runtime.setAddonEnabled(url, turnOn)
-                            if (turnOn) {
+                            if (!turnOn) {
+                                disabledInPlace.add(url)
+                            } else if (!disabledInPlace.remove(url)) {
                                 val remaining = (categoryOrders[category] ?: categoryOrder)
                                     .filterNot { it == url }
                                 val index = remaining.indexOfLast { runtime.content.isAddonEnabled(it) } + 1

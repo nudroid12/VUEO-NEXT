@@ -128,11 +128,22 @@ internal enum class TvSearchSortMode(val label: String) {
     NEWEST("Newest"),
 }
 
-internal enum class TvSearchRatingFilter(val label: String, val minimum: Double? = null) {
+internal enum class TvSearchRatingFilter(
+    val label: String,
+    private val minimum: Double? = null,
+    private val upperExclusive: Double? = null,
+) {
     ANY("Any Rating"),
-    SEVEN("7.0+", 7.0),
-    EIGHT("8.0+", 8.0),
-    NINE("9.0+", 9.0),
+    SIX("6", 6.0, 7.0),
+    SEVEN("7", 7.0, 8.0),
+    EIGHT("8", 8.0, 9.0),
+    NINE("9+", 9.0);
+
+    fun matches(rating: Double?): Boolean {
+        val lower = minimum ?: return true
+        return rating != null && rating in lower..10.0 &&
+            (upperExclusive == null || rating < upperExclusive)
+    }
 }
 
 internal enum class TvSearchMode(val label: String) {
@@ -451,11 +462,11 @@ internal fun TvSearchScreen(
         val cachedSource = session.sources[sourceKey]
         val (source, result) = withContext(Dispatchers.Default) {
             val source = cachedSource ?: prepareSearch(sourceInput)
-            val minimumRating = prepareInput.rating.minimum
-            val items = if (prepareInput.genre == null && minimumRating == null) source.items else source.items.filter { item ->
+            val ratingFilter = prepareInput.rating
+            val items = if (prepareInput.genre == null && ratingFilter == TvSearchRatingFilter.ANY) source.items else source.items.filter { item ->
                 val rating = item.imdbRating ?: item.tmdbRating
                 SearchResultOrderPolicy.matchesGenre(item, prepareInput.genre) &&
-                    (minimumRating == null || (rating != null && rating in minimumRating..10.0))
+                    ratingFilter.matches(rating)
             }
             source to if (items === source.items) source else source.copy(
                 items = items,
