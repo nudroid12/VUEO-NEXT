@@ -15,6 +15,7 @@ import androidx.compose.material.icons.filled.SettingsInputComponent
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -276,6 +277,18 @@ internal fun TvAddonSettings(
     fun addonCategory(descriptor: com.vueo.shared.core.extensions.ExtensionDescriptor?): String =
         descriptor?.primaryAddonCategory()?.label ?: "Other"
     val categories = listOf("Catalog & Metadata", "Streams", "Subtitles")
+    val categoryManifests = manifests.filter { url ->
+        addonCategory(addonByManifest[url.trim()]?.descriptor) == selectedCategory
+    }
+    val categoryOrders = remember { mutableStateMapOf<String, List<String>>() }
+    val displayedOrder = categoryOrders[selectedCategory] ?: categoryManifests.sortedWith(
+            compareBy<String> { !runtime.content.isAddonEnabled(it) }
+                .thenBy { addonByManifest[it.trim()]?.descriptor?.name?.lowercase() ?: it.lowercase() }
+    )
+    val categoryOrder = displayedOrder.filter { it in categoryManifests } +
+        categoryManifests.filterNot { it in displayedOrder }
+    LaunchedEffect(selectedCategory, categoryOrder) { categoryOrders[selectedCategory] = categoryOrder }
+
     val entries = buildList {
         add(
             TvSettingsEntry(
@@ -335,19 +348,7 @@ internal fun TvAddonSettings(
             ))
         }
 
-        val orderedManifests = manifests
-            .map { url -> url to addonByManifest[url.trim()] }
-            .sortedWith(
-                compareBy<Pair<String, com.vueo.shared.core.extensions.MediaExtension?>> { (url, _) ->
-                    !runtime.content.isAddonEnabled(url)
-                }.thenBy { (_, addon) ->
-                    categories.indexOf(addonCategory(addon?.descriptor))
-                }.thenBy { (url, addon) ->
-                    addon?.descriptor?.name?.lowercase() ?: url.lowercase()
-                }
-            )
-
-        orderedManifests.filter { (_, addon) -> addonCategory(addon?.descriptor) == selectedCategory }
+        categoryOrder.map { url -> url to addonByManifest[url.trim()] }
             .forEachIndexed { _, (url, addon) ->
             val descriptor = addon?.descriptor
             val enabled = runtime.content.isAddonEnabled(url)
@@ -368,7 +369,13 @@ internal fun TvAddonSettings(
                     switchChecked = enabled,
                     onActivate = {
                         scope.launch {
-                            runtime.setAddonEnabled(url, !enabled)
+                            val turnOn = !runtime.content.isAddonEnabled(url)
+                            runtime.setAddonEnabled(url, turnOn)
+                            if (turnOn) {
+                                val remaining = categoryOrder.filterNot { it == url }
+                                val index = remaining.indexOfLast { runtime.content.isAddonEnabled(it) } + 1
+                                displayedOrder = remaining.toMutableList().apply { add(index, url) }
+                            }
                             revision++
                             onDataChanged()
                         }
@@ -439,7 +446,8 @@ internal fun TvProviderSettings(
     var removeRepo by remember { mutableStateOf<PluginRepositoryDescriptor?>(null) }
     var managementMessage by remember { mutableStateOf<String?>(null) }
     val repositoryMessages = remember { mutableStateMapOf<String, String>() }
-    val repositories = remember(revision) {
+    val repositoryRefreshRevision by runtime.startupRepositoryRevision.collectAsState()
+    val repositories = remember(revision, repositoryRefreshRevision) {
         runtime.pluginStore.repositories().sortedBy { !runtime.pluginStore.isRepositoryEnabled(it) }
     }
     val selectedRepository = repositories.firstOrNull { it.manifestUrl == selectedRepositoryUrl }
