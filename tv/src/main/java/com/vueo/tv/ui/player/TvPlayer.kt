@@ -76,6 +76,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -1851,9 +1852,12 @@ fun TvPlayerScreen(
         onDispose { lifecycleOwner?.lifecycle?.removeObserver(observer) }
     }
 
+    var playerHeightPx by remember { mutableIntStateOf(0) }
+    var skipClearancePx by remember { mutableIntStateOf(0) }
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .onSizeChanged { playerHeightPx = it.height }
             .background(Color.Black)
             .focusRequester(rootRequester)
             .onFocusChanged {
@@ -2070,11 +2074,20 @@ fun TvPlayerScreen(
             PlayerVideoFit.ZOOM -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
         }
         val baseSubtitleBottomPaddingFraction = subtitlePresentation.bottomPaddingPercent / 100f
-        val subtitleBottomPaddingFraction = if (controlsVisible && activePanel == TvPlayerPanel.NONE) {
+        val controlsSubtitlePadding = if (controlsVisible && activePanel == TvPlayerPanel.NONE) {
             maxOf(baseSubtitleBottomPaddingFraction, 0.18f)
         } else {
             baseSubtitleBottomPaddingFraction
         }
+
+        val skipPromptVisible = activeSkip != null && !pauseBackdropVisible &&
+            activePanel == TvPlayerPanel.NONE && playbackError == null && !hiddenSeekProgressVisible
+        val skipPadding = if (skipPromptVisible && playerHeightPx > 0) {
+            (skipClearancePx.toFloat() / playerHeightPx).coerceIn(0f, 0.95f)
+        } else {
+            0f
+        }
+        val subtitleBottomPaddingFraction = maxOf(controlsSubtitlePadding, skipPadding)
 
         AndroidView(
             factory = { viewContext ->
@@ -2199,6 +2212,7 @@ fun TvPlayerScreen(
             activeSource = activeSource,
             controlsVisible = controlsVisible,
             hiddenSeekProgressVisible = hiddenSeekProgressVisible,
+            onSkipClearanceChanged = { skipClearancePx = it },
             activePanel = activePanel,
             allSourceOptions = if (activePanel == TvPlayerPanel.SOURCES) {
                 val optionsByKey = panelOptions.associateBy { it.key }

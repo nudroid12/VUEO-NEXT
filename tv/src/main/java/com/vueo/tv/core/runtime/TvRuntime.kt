@@ -6,13 +6,11 @@ import android.os.SystemClock
 import android.util.Log
 import com.vueo.shared.core.extensions.AddonInstallationIdentity
 import com.vueo.shared.core.extensions.CatalogDiscoveryCache
-import com.vueo.shared.core.extensions.AddonConfigurationReloader
-import com.vueo.shared.core.extensions.AddonManager
+import com.vueo.shared.core.extensions.StremioAddonExtension
 import com.vueo.shared.core.extensions.UnifiedMediaEngine
 import com.vueo.shared.core.home.HomeCatalogPolicy
 import com.vueo.shared.core.enrichment.MediaRating
 import com.vueo.shared.core.enrichment.MdblistClient
-import com.vueo.shared.core.enrichment.filterMdblistRatings
 import com.vueo.shared.core.dna.UserDnaEngine
 import com.vueo.shared.core.dna.UserDnaPreferences
 import com.vueo.shared.core.media.CatalogRow
@@ -30,15 +28,13 @@ import com.vueo.shared.core.plugin.ProviderCodeSyncManager
 import com.vueo.shared.core.recommendation.RelatedContentOrchestrator
 import com.vueo.shared.core.source.SourceDiscoveryCache
 import com.vueo.shared.core.source.SourceDiscoveryEngine
-import com.vueo.shared.core.source.SourceDiscoverySnapshot
-import com.vueo.shared.core.source.SourceDiscoveryBundle
 import com.vueo.shared.core.source.SourceDiscoveryRequest
-import com.vueo.shared.core.storage.ContentManagerStore
 import com.vueo.shared.core.storage.LibraryStore
 import com.vueo.shared.core.storage.PlaybackStore
 import com.vueo.shared.core.storage.ProfileStore
 import com.vueo.shared.core.storage.SettingsStore
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -67,7 +63,7 @@ import kotlinx.coroutines.flow.collect
 class TvRuntime(context: Context) {
     private val appContext = context.applicationContext
 
-    val content = ContentManagerStore(appContext)
+    val content = TvContentPreferences(appContext)
     val profileStore = ProfileStore(appContext)
     val engine = UnifiedMediaEngine { profileStore.kidsAgeLimit() }
     // Match Mobile's proven Shared Core store semantics. TV is a separate
@@ -109,6 +105,7 @@ class TvRuntime(context: Context) {
 
     @Volatile
     private var addonsPrepared = false
+    val startupRepositoryRevision = MutableStateFlow(0)
     private val addonRevision = MutableStateFlow(0)
     private val homeLoadGate = Semaphore(4)
     private val homeViewportCatalogs = MutableStateFlow<List<String>>(emptyList())
@@ -213,7 +210,20 @@ class TvRuntime(context: Context) {
 
     suspend fun prepareProvidersInBackground() {
         runCatching { pluginStore.seedDevelopmentDefaultsIfNeeded() }
-        runCatching { providerSync.syncMissing(pluginStore.repositories()) }
+        try {
+            kotlinx.coroutines.coroutineScope {
+                launch { providerSync.syncMissing(pluginStore.repositories()) }
+                launch {
+                    pluginRepositoryManager.refreshInstalledManifests()
+                    startupRepositoryRevision.value++
+                }
+            }
+            providerSync.syncMissing(pluginStore.repositories())
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // Keep the installed repositories available when startup refresh fails.
+        }
     }
 
     suspend fun homeRows(
@@ -287,7 +297,8 @@ class TvRuntime(context: Context) {
                     traceHome("first_fresh_row", freshRows.size)
                 }
                 // Keep untouched cached rows visible while fresh rows replace them.
-                val combined = HomeCatalogPolicy.mergeRows(staleCached, freshRows.values.toList())
+                val combined = staleCached.map { freshRows[it.id] ?: it } +
+                    freshRows.values.filter { fresh -> staleCached.none { it.id == fresh.id } }
                 onPartial?.invoke(visibleHomeRows(combined))
             }
             Unit
@@ -375,13 +386,13 @@ class TvRuntime(context: Context) {
         }
         addonsPrepared = false
         try {
-            if (pruneRemoved) synchronized(engine) {
+            if (pruneRemoved) {
                 val configured = content.manifestUrls().map { it.trim() }.toSet()
                 engine.stremioAddons()
                     .filter { it.descriptor.baseUrl.trim() !in configured }
                     .forEach { engine.uninstall(it.descriptor.installationId) }
             }
-            val summary = installConfiguredAddons(forceRefresh = true, pruneRemoved = pruneRemoved)
+            val summary = installConfiguredAddons()
             CatalogDiscoveryCache.clearAll(appContext)
             return summary
         } finally {
@@ -391,18 +402,30 @@ class TvRuntime(context: Context) {
         }
     }
 
-    private val addonReloader by lazy { AddonConfigurationReloader(engine, content, platform = "TV") }
-
-    private suspend fun installConfiguredAddons(
-        forceRefresh: Boolean = false,
-        pruneRemoved: Boolean = false,
-    ): TvAddonRefreshSummary {
-        val summary = addonReloader.reload(forceRefresh, pruneRemoved) {
-            traceHome("manifest_ready")
-            signalAddonChange()
+    private suspend fun installConfiguredAddons(): TvAddonRefreshSummary =
+        coroutineScope {
+            val results = content.manifestUrls().map { manifestUrl ->
+                async {
+                    val result = runCatching {
+                        StremioAddonExtension.fromManifestUrlWithRetry(manifestUrl)
+                    }
+                    result.onSuccess { extension ->
+                        if (manifestUrl.trim() in content.manifestUrls().map(String::trim)) {
+                            content.migrateAddonCatalogIdentity(extension.descriptor)
+                            engine.install(extension) { content.isAddonEnabled(manifestUrl) }
+                        }
+                        traceHome("manifest_ready")
+                        signalAddonChange()
+                    }
+                    result.exceptionOrNull()?.let { if (it is kotlinx.coroutines.CancellationException) throw it }
+                    result
+                }
+            }.awaitAll()
+            TvAddonRefreshSummary(
+                refreshed = results.count { it.isSuccess },
+                failed = results.count { it.isFailure },
+            )
         }
-        return TvAddonRefreshSummary(refreshed = summary.loaded, failed = summary.failed)
-    }
 
     suspend fun reloadPersistentConfiguration() {
         content.seedDevelopmentDefaultsIfNeeded()
@@ -413,24 +436,38 @@ class TvRuntime(context: Context) {
         SourceDiscoveryCache.clearAll()
     }
 
-    private val addonManager = AddonManager(engine, content)
-
     suspend fun addAddon(manifestUrl: String) {
-        addonManager.install(manifestUrl)
+        val normalized = com.vueo.shared.core.stremio.StremioUrls.normalizeManifest(manifestUrl)
+        val extension = StremioAddonExtension.fromManifestUrl(normalized)
+        content.add(extension.descriptor.baseUrl)
+        content.migrateAddonCatalogIdentity(extension.descriptor)
+        engine.install(extension) { content.isAddonEnabled(extension.descriptor.baseUrl) }
         CatalogDiscoveryCache.clearAll(appContext)
     }
 
     suspend fun refreshAddon(manifestUrl: String) {
-        if (addonManager.refresh(manifestUrl)) CatalogDiscoveryCache.clearAll(appContext)
+        val extension = StremioAddonExtension.fromManifestUrlWithRetry(manifestUrl)
+        if (manifestUrl.trim() !in content.manifestUrls()) return
+        content.migrateAddonCatalogIdentity(extension.descriptor)
+        engine.install(extension) { content.isAddonEnabled(manifestUrl) }
+        CatalogDiscoveryCache.clearAll(appContext)
     }
 
     suspend fun removeAddon(manifestUrl: String) {
-        addonManager.remove(manifestUrl)
+        val normalized = manifestUrl.trim()
+        engine.stremioAddons()
+            .firstOrNull { it.descriptor.baseUrl == normalized }
+            ?.let { engine.uninstall(it.descriptor.installationId) }
+        content.remove(normalized)
         CatalogDiscoveryCache.clearAll(appContext)
     }
 
     suspend fun setAddonEnabled(manifestUrl: String, enabled: Boolean) {
-        addonManager.setEnabled(manifestUrl, enabled)
+        val normalized = manifestUrl.trim()
+        content.setAddonEnabled(normalized, enabled)
+        engine.stremioAddons()
+            .firstOrNull { it.descriptor.baseUrl == normalized }
+            ?.let { engine.setExtensionEnabled(it.descriptor.installationId, enabled) }
         CatalogDiscoveryCache.clearAll(appContext)
     }
 
@@ -467,9 +504,13 @@ class TvRuntime(context: Context) {
         sourceProviderName: String? = null,
         discoverSubtitles: Boolean = true,
         onProgress: (String) -> Unit = {},
-        onUpdate: (SourceDiscoverySnapshot) -> Unit = {},
-    ): SourceDiscoveryBundle {
-        val videoId = MediaTypePolicy.playbackVideoId(item, episode) ?: item.id
+        onUpdate: (TvSourceDiscoverySnapshot) -> Unit = {},
+    ): TvSourceBundle {
+        val videoId = if (MediaTypePolicy.isSeries(item.type)) {
+            episode?.id ?: item.id
+        } else {
+            item.id
+        }
         return sourceDiscoveryEngine.discover(
             request = SourceDiscoveryRequest(
                 item = item,
@@ -492,7 +533,11 @@ class TvRuntime(context: Context) {
         episode: EpisodeItem?,
         onProgress: (List<SubtitleTrack>) -> Unit = {},
     ): List<SubtitleTrack> {
-        val videoId = MediaTypePolicy.playbackVideoId(item, episode) ?: item.id
+        val videoId = if (MediaTypePolicy.isSeries(item.type)) {
+            episode?.id ?: item.id
+        } else {
+            item.id
+        }
         return sourceDiscoveryEngine.discoverSubtitlesOnly(
             item = item,
             videoId = videoId,
@@ -515,11 +560,18 @@ class TvRuntime(context: Context) {
         if (!settingsStore.mdblistRatingsEnabled() || settingsStore.mdblistApiKey().isBlank()) {
             return emptyList()
         }
-        return filterMdblistRatings(
-            ratings = MdblistClient.ratings(item, settingsStore.mdblistApiKey()),
-            settings = settingsStore,
-            includeMyAnimeList = true,
-        )
+        return MdblistClient.ratings(item, settingsStore.mdblistApiKey())
+            .filter { rating ->
+                when (rating.source) {
+                    "imdb" -> settingsStore.mdblistImdbEnabled()
+                    "tomatoes" -> settingsStore.mdblistRottenTomatoesEnabled()
+                    "metacritic" -> settingsStore.mdblistMetacriticEnabled()
+                    "tmdb" -> settingsStore.mdblistTmdbRatingEnabled()
+                    "trakt" -> settingsStore.mdblistTraktEnabled()
+                    "myanimelist" -> true
+                    else -> false
+                }
+            }
     }
 
 
@@ -560,3 +612,5 @@ data class TvAddonRefreshSummary(
     val failed: Int,
 )
 
+typealias TvSourceDiscoverySnapshot = com.vueo.shared.core.source.SourceDiscoverySnapshot
+typealias TvSourceBundle = com.vueo.shared.core.source.SourceDiscoveryBundle

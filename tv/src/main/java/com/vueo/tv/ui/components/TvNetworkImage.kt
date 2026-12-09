@@ -349,11 +349,20 @@ internal fun TvRetainedArtwork(
     modifier: Modifier,
     fallback: Color = TvDesign.Black,
     slideIn: Boolean = false,
+    prefetchUrl: String? = null,
+    fadeDurationMs: Int = 220,
 ) {
     val context = LocalContext.current.applicationContext
     var size by remember { mutableStateOf(IntSize.Zero) }
     var current by remember { mutableStateOf<Bitmap?>(null) }
     var previous by remember { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(prefetchUrl, size) {
+        val candidate = prefetchUrl ?: return@LaunchedEffect
+        if (size == IntSize.Zero || candidate == url || !com.vueo.shared.core.stremio.StremioUrls.isHttpUrl(candidate)) {
+            return@LaunchedEffect
+        }
+        TvImageCache.load(context, candidate, size, highPriority = true)
+    }
     LaunchedEffect(url, size) {
         if (size == IntSize.Zero) return@LaunchedEffect
         val artwork = url?.takeIf(com.vueo.shared.core.stremio.StremioUrls::isHttpUrl)?.let {
@@ -374,7 +383,7 @@ internal fun TvRetainedArtwork(
         }
         opacity.animateTo(
             1f,
-            tvTunedSpec(TvMotionGroup.IMAGE, true, tween(durationMillis = 220)),
+            tvTunedSpec(TvMotionGroup.IMAGE, true, tween(durationMillis = fadeDurationMs)),
         )
         previous = null
     }

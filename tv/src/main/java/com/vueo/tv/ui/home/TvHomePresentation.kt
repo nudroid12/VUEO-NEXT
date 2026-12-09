@@ -29,6 +29,7 @@ import com.vueo.tv.ui.tvPrefetchImage
 import com.vueo.tv.ui.TvDesign
 import com.vueo.tv.ui.TvRetainedArtwork
 import com.vueo.tv.ui.tvSidebarContentStartPadding
+import com.vueo.tv.ui.tvSidebarHomeRowsViewportFraction
 import com.vueo.tv.ui.tvSidebarIsPillMode
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.CancellationException
@@ -85,7 +86,10 @@ internal fun TvHomePresentation(
     val contentStartPadding = tvSidebarContentStartPadding(MODERN_HOME_CONTENT_START_PADDING)
     val floatingPillMode = tvSidebarIsPillMode()
     // Topbar focus and visibility no longer drive the Home viewport.
-    val rowsViewportFraction = if (floatingPillMode) .35f else MODERN_HOME_ROWS_VIEWPORT_FRACTION
+    val rowsViewportFraction = tvSidebarHomeRowsViewportFraction(
+        classic = MODERN_HOME_ROWS_VIEWPORT_FRACTION,
+        pill = MODERN_HOME_EXPANDED_ROWS_VIEWPORT_FRACTION,
+    )
 
     var firstLeftPress by remember { mutableLongStateOf(0L) }
     var catalogFocus by remember { mutableStateOf<TvHomeEntry?>(null) }
@@ -204,15 +208,12 @@ internal fun TvHomePresentation(
         val screenHeight = maxHeight
         // Keep the viewport fixed as focus moves between different card sizes.
         val portraitContentHeight = TvHomeRowKind.POSTERS.homeRowContentHeight(density)
-        val alignCardsAtBottom = floatingPillMode && !catalogOnly
         val rowsViewportHeight = maxOf(
             screenHeight * rowsViewportFraction,
-            portraitContentHeight + (if (alignCardsAtBottom) HomeRowBottomGap else 4.dp),
-        ).coerceAtMost(if (alignCardsAtBottom) (screenHeight - 12.dp).coerceAtLeast(1.dp) else screenHeight * .52f)
+            portraitContentHeight + 4.dp,
+        ).coerceAtMost(screenHeight * .52f)
 
-        val heroArtworkExtension = screenHeight * .03f
-        val heroHeight = (screenHeight - rowsViewportHeight + 38.dp + heroArtworkExtension)
-            .coerceAtMost(screenHeight)
+        val heroHeight = (screenHeight - rowsViewportHeight + 38.dp).coerceAtMost(screenHeight)
 
         // Keep the enlarged logo under the top navigation on compact displays,
         // with enough room below it for the metadata and three synopsis lines.
@@ -226,7 +227,15 @@ internal fun TvHomePresentation(
         val catalogHeaderHeight = 54.dp
         if (catalogOnly) {
             val media = catalogFocus?.media
-            TvRetainedArtwork(media?.background ?: media?.poster, Modifier.fillMaxSize())
+            val prefetchMedia = focusedEntry?.media.takeIf {
+                active && !verticalMotionActive && !navigationOwnsFocus
+            }
+            TvRetainedArtwork(
+                url = media?.background ?: media?.poster,
+                modifier = Modifier.fillMaxSize(),
+                prefetchUrl = prefetchMedia?.background ?: prefetchMedia?.poster,
+                fadeDurationMs = 120,
+            )
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .74f)))
             if (!navigationVisible) {
                 Text("Home", color = TvDesign.White, fontSize = 20.sp,
@@ -258,7 +267,6 @@ internal fun TvHomePresentation(
                         } else rowsViewportHeight,
                         startPadding = if (catalogOnly) 28.dp else contentStartPadding,
                         portraitCards = catalogOnly,
-                        alignCardsAtBottom = alignCardsAtBottom,
                         catalogOnly = catalogOnly,
                         fixedFocus = TvHomeFocusPreferences.isFixed(context),
                     ),

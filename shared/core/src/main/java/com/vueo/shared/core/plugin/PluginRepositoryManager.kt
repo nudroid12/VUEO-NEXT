@@ -37,6 +37,23 @@ class PluginRepositoryManager(context: Context) {
         return PluginRepositoryInstallResult(repository, sync)
     }
 
+    suspend fun refreshInstalledManifests() = coroutineScope {
+        store.repositories().map { existing ->
+            async {
+                refreshConcurrency.withPermit {
+                    try {
+                        val refreshed = PluginRepositoryClient.fetch(existing.manifestUrl)
+                        store.replaceIfCurrent(existing, refreshed)
+                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        // Keep the installed manifest if it cannot be refreshed.
+                    }
+                }
+            }
+        }.awaitAll()
+    }
+
     /** Refresh every installed manifest while keeping existing enable/disable preferences. */
     suspend fun refreshInstalled(
         forceCodeRefresh: Boolean = false,

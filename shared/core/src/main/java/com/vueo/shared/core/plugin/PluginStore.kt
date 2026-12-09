@@ -121,6 +121,19 @@ class PluginStore(context: Context) {
         }
     }
 
+    internal fun replaceIfCurrent(
+        previous: PluginRepositoryDescriptor,
+        updated: PluginRepositoryDescriptor,
+    ) {
+        synchronized(repositoryWriteLock) {
+            if (updated.manifestUrl != previous.manifestUrl || updated == previous) return
+            val installed = repositories()
+            if (previous !in installed) return
+            saveRepositories(installed.map { if (it == previous) updated else it })
+            PluginRuntimeCache.clear()
+        }
+    }
+
     fun remove(manifestUrl: String) {
         synchronized(repositoryWriteLock) {
             saveRepositories(repositories().filterNot { it.manifestUrl == manifestUrl })

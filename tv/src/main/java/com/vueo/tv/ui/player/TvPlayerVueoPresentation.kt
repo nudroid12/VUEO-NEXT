@@ -146,6 +146,7 @@ internal fun VueoPlayerPresentation(
     onOpenPanel: (TvPlayerPanel) -> Unit,
     onDismissPanel: () -> Unit,
     onSkip: (PlayerSkipSegment) -> Unit,
+    onSkipClearanceChanged: (Int) -> Unit,
     onPlayEpisode: (EpisodeItem) -> Unit,
     onPanelSelected: (TvPlayerOption) -> Unit,
 ) {
@@ -240,9 +241,17 @@ internal fun VueoPlayerPresentation(
         }
 
         if (showPrompts && (activeSkip != null || nextCountdown > 0)) {
+            val clearancePaddingPx = with(density) { (promptBottomPadding + 8.dp).roundToPx() }
+            var promptHeightPx by remember { mutableStateOf(0) }
+            LaunchedEffect(activeSkip != null, promptHeightPx, clearancePaddingPx) {
+                if (activeSkip != null && promptHeightPx > 0) {
+                    onSkipClearanceChanged(promptHeightPx + clearancePaddingPx)
+                }
+            }
             Row(
                 modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-                    .padding(start = 32.dp, end = 32.dp, bottom = promptBottomPadding),
+                    .padding(start = 32.dp, end = 32.dp, bottom = promptBottomPadding)
+                    .onSizeChanged { promptHeightPx = it.height },
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.Bottom,
             ) {
