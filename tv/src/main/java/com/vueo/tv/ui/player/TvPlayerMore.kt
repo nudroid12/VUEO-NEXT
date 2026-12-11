@@ -53,12 +53,14 @@ internal fun VueoPlayerMoreWorkspace(
     videoFit: PlayerVideoFit,
     autoPlayNextEpisode: Boolean,
     skipSegmentsEnabled: Boolean,
+    manualSkipEnabled: Boolean,
     contentAdvisory: PlayerContentAdvisory,
     onInteraction: () -> Unit,
     onPlaybackSpeedChange: (Float) -> Unit,
     onVideoFitChange: (PlayerVideoFit) -> Unit,
     onAutoPlayNextEpisodeChange: (Boolean) -> Unit,
     onSkipSegmentsChange: (Boolean) -> Unit,
+    onManualSkipChange: (Boolean) -> Unit,
     onContentAdvisoryChange: (PlayerContentAdvisory) -> Unit,
     onReset: () -> Unit,
 ) {
@@ -67,6 +69,7 @@ internal fun VueoPlayerMoreWorkspace(
     val autoPlayRequester = remember { FocusRequester() }
     val skipRequester = remember { FocusRequester() }
     val warningRequester = remember { FocusRequester() }
+    val manualSkipRequester = remember { FocusRequester() }
     val resetRequester = remember { FocusRequester() }
     var initialFocusAssigned by remember { mutableStateOf(false) }
 
@@ -176,15 +179,24 @@ internal fun VueoPlayerMoreWorkspace(
                             checked = skipSegmentsEnabled,
                             requester = skipRequester,
                             upRequester = autoPlayRequester,
-                            downRequester = warningRequester,
+                            downRequester = manualSkipRequester,
                             leftRequester = fitRequester,
                             onInteraction = onInteraction,
                         ) { onSkipSegmentsChange(!skipSegmentsEnabled) }
+                        VueoMoreToggleRow(
+                            label = "Manual Skip (+1:30)",
+                            checked = manualSkipEnabled,
+                            requester = manualSkipRequester,
+                            upRequester = skipRequester,
+                            downRequester = warningRequester,
+                            leftRequester = fitRequester,
+                            onInteraction = onInteraction,
+                        ) { onManualSkipChange(!manualSkipEnabled) }
                         VueoMoreCycleRow(
                             label = "Content advisory",
                             value = contentAdvisory.label,
                             requester = warningRequester,
-                            upRequester = skipRequester,
+                            upRequester = manualSkipRequester,
                             downRequester = resetRequester,
                             leftRequester = fitRequester,
                             rightRequester = FocusRequester.Cancel,

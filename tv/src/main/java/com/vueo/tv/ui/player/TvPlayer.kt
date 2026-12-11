@@ -517,6 +517,7 @@ fun TvPlayerScreen(
     var playbackSpeed by remember(bundle.videoId) { mutableStateOf(settings.playerPlaybackSpeed()) }
     var videoFit by remember(bundle.videoId) { mutableStateOf(settings.playerVideoFit()) }
     var autoPlayNextEpisode by remember { mutableStateOf(settings.autoPlayNextEpisodeEnabled()) }
+    var manualSkipEnabled by remember(settings, mediaKey) { mutableStateOf(settings.manualSkipEnabled()) }
     var skipSegmentsEnabled by remember(mediaKey) { mutableStateOf(settings.skipSegmentsEnabled()) }
     var contentAdvisory by remember(settings, mediaKey) { mutableStateOf(settings.playerContentAdvisory()) }
     val warningCertification = if (contentAdvisory.showAgeRating) {
@@ -2303,6 +2304,9 @@ fun TvPlayerScreen(
                 playing = true
                 noteInteraction()
             },
+            onManualSkip = if (manualSkipEnabled) {
+                { if (player.isCurrentMediaItemSeekable) seekImmediateBy(90_000L) }
+            } else null,
             onSeekImmediateBy = ::seekImmediateBy,
             onSeekBy = ::seekBy,
             onSeekCommit = ::commitPendingSeek,
@@ -2709,6 +2713,7 @@ fun TvPlayerScreen(
                 videoFit = videoFit,
                 autoPlayNextEpisode = autoPlayNextEpisode,
                 skipSegmentsEnabled = skipSegmentsEnabled,
+                manualSkipEnabled = manualSkipEnabled,
                 contentAdvisory = contentAdvisory,
                 onInteraction = ::noteInteraction,
                 onPlaybackSpeedChange = { speed ->
@@ -2724,6 +2729,11 @@ fun TvPlayerScreen(
                     autoPlayNextEpisode = enabled
                     settings.setAutoPlayNextEpisodeEnabled(enabled)
                     if (!enabled) nextCountdown = 0
+                    noteInteraction()
+                },
+                onManualSkipChange = { enabled ->
+                    manualSkipEnabled = enabled
+                    settings.setManualSkipEnabled(enabled)
                     noteInteraction()
                 },
                 onSkipSegmentsChange = { enabled ->
@@ -2748,6 +2758,8 @@ fun TvPlayerScreen(
                     autoNextCancelled = false
                     skipSegmentsEnabled = true
                     settings.setSkipSegmentsEnabled(true)
+                    manualSkipEnabled = false
+                    settings.setManualSkipEnabled(false)
                     contentAdvisory = PlayerContentAdvisory.BOTH
                     settings.setPlayerContentAdvisory(contentAdvisory)
                     noteInteraction()

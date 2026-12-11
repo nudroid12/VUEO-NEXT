@@ -271,6 +271,13 @@ class SettingsStore(
             .apply()
     }
 
+    fun manualSkipEnabled(): Boolean =
+        prefs.getBoolean(profileKey(KEY_MANUAL_SKIP), false)
+
+    fun setManualSkipEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(profileKey(KEY_MANUAL_SKIP), enabled).apply()
+    }
+
     fun skipSegmentsEnabled(): Boolean =
         prefs.getBoolean(
             profileKey(KEY_SKIP_SEGMENTS),
@@ -1154,6 +1161,8 @@ class SettingsStore(
 
         private const val KEY_AUTO_PLAY_NEXT_EPISODE =
             "auto_play_next_episode"
+
+        private const val KEY_MANUAL_SKIP = "manual_skip"
 
         private const val KEY_SKIP_SEGMENTS =
             "skip_segments"
